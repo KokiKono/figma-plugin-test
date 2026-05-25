@@ -24,6 +24,7 @@ export class ImplementService {
       exitCode = await this.executor.execute(
         { prompt, cwd: request.cwd || undefined, branch: request.branch || undefined },
         (chunk) => { send({ type: 'output', chunk }); },
+        (chunk) => { send({ type: 'claude_log', chunk }); },
       );
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

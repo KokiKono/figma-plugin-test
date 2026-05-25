@@ -75,10 +75,17 @@ export interface InputRequestMessage {
   prompt: string;
 }
 
+/** processChunk で整形した Claude 実行ログ（ANSI 除去済み） */
+export interface ClaudeLogMessage {
+  type: 'claude_log';
+  chunk: string;
+}
+
 /** サーバーからプラグイン UI へ送るメッセージのユニオン型 */
 export type ServerMessage =
   | ConnectedMessage
   | OutputMessage
+  | ClaudeLogMessage
   | DoneMessage
   | StoppedMessage
   | ErrorMessage

@@ -46,6 +46,8 @@ export class ExecutorService {
   execute(
     opts: ExecuteOptions,
     onChunk: (chunk: string) => void,
+    /** processChunk で整形した出力（ANSI 除去済み）のコールバック */
+    onFormatted?: (text: string) => void,
   ): Promise<number> {
     return new Promise((resolve, reject) => {
       const claudePath = which('claude');
@@ -86,8 +88,8 @@ export class ExecutorService {
 
       proc.stdout.on('data', (data: Buffer) => {
         const text = data.toString('utf8');
-        onChunk(text);                          // Figma UI へ生データ転送
-        this.processChunk(text, logStream);     // ログへ整形して書き込み
+        onChunk(text);                                        // Figma UI へ生データ転送
+        this.processChunk(text, logStream, onFormatted);     // ログへ整形して書き込み＋UI通知
       });
 
       proc.stderr.on('data', (data: Buffer) => {
@@ -194,22 +196,41 @@ export class ExecutorService {
   // ---------------------------------------------------------------------------
 
   /** チャンクを行単位に分割してパース */
-  private processChunk(chunk: string, out: fs.WriteStream): void {
+  private processChunk(
+    chunk: string,
+    out: fs.WriteStream,
+    onFormatted?: (text: string) => void,
+  ): void {
     this.lineBuffer += chunk;
     const lines = this.lineBuffer.split('\n');
     this.lineBuffer = lines.pop() ?? '';
     for (const line of lines) {
       if (!line.trim()) continue;
       try {
-        this.formatEvent(JSON.parse(line), out);
+        this.formatEvent(JSON.parse(line), out, onFormatted);
       } catch {
         // JSON でなければ無視
       }
     }
   }
 
+  /** ANSI エスケープシーケンスを除去する */
+  private stripAnsi(s: string): string {
+    return s.replace(/\[[0-9;]*m/g, '');
+  }
+
   /** 1 イベントを人間が読める形式に変換して書き込む */
-  private formatEvent(ev: Record<string, unknown>, out: fs.WriteStream): void {
+  private formatEvent(
+    ev: Record<string, unknown>,
+    out: fs.WriteStream,
+    onFormatted?: (text: string) => void,
+  ): void {
+    // ログファイルへ ANSI 付きで書き込み、UI へは ANSI 除去して通知
+    const write = (ansiText: string) => {
+      out.write(ansiText);
+      onFormatted?.(this.stripAnsi(ansiText));
+    };
+
     switch (ev.type) {
       // ── 読む必要のないノイズ ──────────────────────────────────────────
       case 'system':
@@ -238,7 +259,7 @@ export class ExecutorService {
               const text = block.text as string ?? '';
               const prev = seen.get('text') ?? 0;
               const delta = text.slice(prev);
-              if (delta) out.write(delta);
+              if (delta) write(delta);
               seen.set('text', text.length);
               break;
             }
@@ -251,7 +272,7 @@ export class ExecutorService {
                   block.name as string,
                   block.input as Record<string, unknown>,
                 );
-                out.write(
+                write(
                   `\n${C.cyan}${C.bold}⚡ ${block.name as string}${C.reset}\n` +
                   (summary ? `${C.dim}   ${summary}${C.reset}\n` : ''),
                 );
@@ -284,7 +305,7 @@ export class ExecutorService {
           const lines = text.split('\n');
           const preview = lines.slice(0, 10).join('\n');
           const omitted = lines.length > 10 ? `\n   … +${lines.length - 10} lines` : '';
-          out.write(`${C.dim}${preview}${omitted}${C.reset}\n\n`);
+          write(`${C.dim}${preview}${omitted}${C.reset}\n\n`);
         }
         break;
       }
@@ -292,7 +313,7 @@ export class ExecutorService {
       // ── 最終結果 ──────────────────────────────────────────────────────
       case 'result': {
         const ok = (ev.subtype as string) === 'success';
-        out.write(
+        write(
           ok
             ? `\n${C.green}${C.bold}✅ 完了${C.reset}\n`
             : `\n${C.red}${C.bold}❌ ${(ev.error as string) ?? 'Error'}${C.reset}\n`,

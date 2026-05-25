@@ -306,6 +306,50 @@
       cursor: pointer;
     }
     .btn-stdin-send:hover { opacity: 0.85; }
+
+    /* ── Claude 実行ログ ── */
+    .claude-section {
+      height: 160px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 6px 16px 8px;
+      border-top: 1px solid var(--border);
+    }
+    .claude-section.hidden { display: none; }
+    .claude-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .claude-log {
+      flex: 1;
+      overflow-y: auto;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 11px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #cdd6f4;
+    }
+    .btn-claude {
+      background: none;
+      border: 1px solid var(--green);
+      color: var(--green);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 3px;
+      letter-spacing: 0.3px;
+    }
+    .btn-claude:hover { opacity: 0.8; }
+    .btn-claude.inactive { color: var(--text-muted); border-color: var(--border); }
   </style>
 </head>
 <body>
@@ -368,11 +412,21 @@
       </div>
       <div style="display:flex;align-items:center;gap:6px">
         <button class="btn-stop" id="btn-stop" style="display:none">⏹ 中断</button>
+        <button class="btn-claude" id="btn-claude">CLAUDE</button>
         <button class="btn-dbg" id="btn-dbg">DBG</button>
         <button class="btn-clear" id="btn-clear">クリア</button>
       </div>
     </div>
     <pre id="output-log" class="output-log"></pre>
+  </div>
+
+  <!-- Claude 実行ログ（processChunk 整形済み） -->
+  <div class="claude-section" id="claude-section">
+    <div class="claude-header">
+      <span class="section-label">Claude Log</span>
+      <button class="btn-clear" id="btn-clear-claude">クリア</button>
+    </div>
+    <pre id="claude-log" class="claude-log"></pre>
   </div>
 
   <!-- Claude stdin 入力エリア（実行中のみ表示） -->
@@ -410,14 +464,18 @@
     const elStatusDot   = document.getElementById('status-dot');
     const elStatusText  = document.getElementById('status-text');
     const elOutputLog   = document.getElementById('output-log');
-    const elBtnClear      = document.getElementById('btn-clear');
-    const elBtnStop       = document.getElementById('btn-stop');
-    const elBtnDbg        = document.getElementById('btn-dbg');
-    const elInputCwd      = document.getElementById('input-cwd');
-    const elInputBranch   = document.getElementById('input-branch');
-    const elStdinSection  = document.getElementById('stdin-section');
-    const elStdinInput    = document.getElementById('stdin-input');
-    const elBtnStdinSend  = document.getElementById('btn-stdin-send');
+    const elBtnClear        = document.getElementById('btn-clear');
+    const elBtnStop         = document.getElementById('btn-stop');
+    const elBtnDbg          = document.getElementById('btn-dbg');
+    const elBtnClaude       = document.getElementById('btn-claude');
+    const elInputCwd        = document.getElementById('input-cwd');
+    const elInputBranch     = document.getElementById('input-branch');
+    const elStdinSection    = document.getElementById('stdin-section');
+    const elStdinInput      = document.getElementById('stdin-input');
+    const elBtnStdinSend    = document.getElementById('btn-stdin-send');
+    const elClaudeSection   = document.getElementById('claude-section');
+    const elClaudeLog       = document.getElementById('claude-log');
+    const elBtnClearClaude  = document.getElementById('btn-clear-claude');
 
     // -----------------------------------------------------------------------
     // デバッグ用ログ（output-log に span.dbg-line として追加）
@@ -604,6 +662,15 @@
       elBtnDbg.classList.toggle('active', on);
     });
 
+    // CLAUDE ログトグル（デフォルト表示）
+    elBtnClearClaude.addEventListener('click', function () {
+      elClaudeLog.textContent = '';
+    });
+    elBtnClaude.addEventListener('click', function () {
+      const hidden = elClaudeSection.classList.toggle('hidden');
+      elBtnClaude.classList.toggle('inactive', hidden);
+    });
+
     // -----------------------------------------------------------------------
     // Claude stdin 入力の送信
     // -----------------------------------------------------------------------
@@ -668,6 +735,10 @@
 
         if (msg.type === 'connected') {
           // サーバー側 connected 確認（open で既に処理済みのため任意）
+        } else if (msg.type === 'claude_log') {
+          // processChunk 整形済み（ANSI 除去済み）の Claude 実行ログ
+          elClaudeLog.appendChild(document.createTextNode(msg.chunk));
+          elClaudeLog.scrollTop = elClaudeLog.scrollHeight;
         } else if (msg.type === 'output') {
           appendLog(msg.chunk);
         } else if (msg.type === 'stopped') {
