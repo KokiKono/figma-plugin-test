@@ -6,3 +6,6 @@ node_modules
 out/
 dist/
 code.js
+
+# TypeScript incremental build cache
+*.tsbuildinfo
