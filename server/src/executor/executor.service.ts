@@ -6,14 +6,23 @@ import * as path from 'path';
 import { which } from './which';
 
 export interface ExecuteOptions {
-  /** `claude` CLI に渡すプロンプト文字列 */
   prompt: string;
-  /** 実行ディレクトリ（省略時は process.cwd()）*/
   cwd?: string;
 }
 
-/** Claude の出力を書き込む固定ログファイル */
 const CLAUDE_LOG_FILE = path.join(os.tmpdir(), 'claude-figma-output.log');
+
+// ANSI color codes
+const C = {
+  reset:  '\x1b[0m',
+  bold:   '\x1b[1m',
+  dim:    '\x1b[2m',
+  cyan:   '\x1b[36m',
+  green:  '\x1b[32m',
+  red:    '\x1b[31m',
+  yellow: '\x1b[33m',
+  white:  '\x1b[37m',
+};
 
 @Injectable()
 export class ExecutorService {
@@ -22,13 +31,16 @@ export class ExecutorService {
   /** 実行中の claude プロセス（中断用） */
   private currentProc: ReturnType<typeof spawn> | null = null;
 
-  /**
-   * `claude` CLI を子プロセスとして起動し、
-   * stdout / stderr のチャンクを onChunk コールバックで逐次通知する。
-   * 出力は専用の Terminal.app ウィンドウにもリアルタイム表示される。
-   *
-   * @returns プロセスの終了コード
-   */
+  /** stream-json の行バッファ */
+  private lineBuffer = '';
+
+  /** ストリーミング重複排除用（msgId → blockKey → 送信済み文字数）*/
+  private seenBlocks = new Map<string, Map<string, number>>();
+
+  // ---------------------------------------------------------------------------
+  // Public
+  // ---------------------------------------------------------------------------
+
   execute(
     opts: ExecuteOptions,
     onChunk: (chunk: string) => void,
@@ -38,59 +50,52 @@ export class ExecutorService {
       const cwd = opts.cwd ?? process.cwd();
       this.logger.log(`Spawning: ${claudePath} (cwd=${cwd})`);
 
+      // バッファをリセット
+      this.lineBuffer = '';
+      this.seenBlocks.clear();
+
       // ── ログファイルを今回の実行分でリセット ──────────────────────────
-      const header = [
-        '═'.repeat(60),
-        ' Claude Execution',
-        ` cwd : ${cwd}`,
-        ` time: ${new Date().toLocaleString('ja-JP')}`,
-        '═'.repeat(60),
-        '',
-      ].join('\n');
+      const header =
+        `${C.yellow}${'━'.repeat(60)}${C.reset}\n` +
+        `${C.bold} Claude Execution${C.reset}\n` +
+        `${C.dim} cwd : ${cwd}${C.reset}\n` +
+        `${C.dim} time: ${new Date().toLocaleString('ja-JP')}${C.reset}\n` +
+        `${C.yellow}${'━'.repeat(60)}${C.reset}\n\n`;
+
       fs.writeFileSync(CLAUDE_LOG_FILE, header, 'utf8');
       const logStream = fs.createWriteStream(CLAUDE_LOG_FILE, { flags: 'a' });
 
-      // ── Terminal.app で専用ウィンドウを開く ───────────────────────────
+      // ── Terminal.app ウィンドウを開く ─────────────────────────────────
       this.openTerminalWindow(CLAUDE_LOG_FILE);
 
       // ── claude を起動 ─────────────────────────────────────────────────
       const proc = this.currentProc = spawn(
         claudePath,
-        [
-          '--print',        // 非対話モード（--print / -p）
-          opts.prompt,
-          '--output-format', 'stream-json',
-          '--verbose',
-        ],
-        {
-          cwd,
-          env: { ...process.env },
-          stdio: ['ignore', 'pipe', 'pipe'],
-        },
+        ['--print', opts.prompt, '--output-format', 'stream-json', '--verbose'],
+        { cwd, env: { ...process.env }, stdio: ['ignore', 'pipe', 'pipe'] },
       );
 
       proc.stdout.on('data', (data: Buffer) => {
         const text = data.toString('utf8');
-        onChunk(text);      // Figma UI へ転送
-        logStream.write(text); // ログファイルへ書き込み → Terminal に表示
+        onChunk(text);                          // Figma UI へ生データ転送
+        this.processChunk(text, logStream);     // ログへ整形して書き込み
       });
 
       proc.stderr.on('data', (data: Buffer) => {
         const text = data.toString('utf8');
         this.logger.warn(`[stderr] ${text}`);
         onChunk(`[stderr] ${text}`);
-        logStream.write(`[stderr] ${text}`);
+        logStream.write(`${C.red}[stderr] ${text}${C.reset}`);
       });
 
       proc.on('close', (code, signal) => {
         this.currentProc = null;
         const exitCode = code ?? (signal ? -1 : 0);
-        const footer = [
-          '',
-          '═'.repeat(60),
-          signal ? ` stopped by signal: ${signal}` : ` exit code: ${exitCode}`,
-          '═'.repeat(60),
-        ].join('\n');
+        const footer = signal
+          ? `\n${C.red}${'━'.repeat(60)}\n stopped: ${signal}\n${'━'.repeat(60)}${C.reset}\n`
+          : exitCode === 0
+            ? `\n${C.green}${'━'.repeat(60)}\n exit code: 0\n${'━'.repeat(60)}${C.reset}\n`
+            : `\n${C.red}${'━'.repeat(60)}\n exit code: ${exitCode}\n${'━'.repeat(60)}${C.reset}\n`;
         logStream.write(footer);
         logStream.end();
         this.logger.log(signal ? `claude stopped (${signal})` : `claude exited with code ${exitCode}`);
@@ -106,31 +111,162 @@ export class ExecutorService {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Public helpers
-  // ---------------------------------------------------------------------------
-
-  /** 実行中の claude プロセスを SIGTERM で中断する */
   abort(): void {
     if (this.currentProc) {
       this.logger.log('Aborting claude process...');
       this.currentProc.kill('SIGTERM');
-      // currentProc は close イベント内で null にリセット
     } else {
       this.logger.warn('abort() called but no process is running');
     }
   }
 
   // ---------------------------------------------------------------------------
-  // Private
+  // Private – stream-json パーサー
   // ---------------------------------------------------------------------------
 
-  /**
-   * macOS の Terminal.app で新しいウィンドウを開き、
-   * ログファイルを tail -f でリアルタイム表示する。
-   */
+  /** チャンクを行単位に分割してパース */
+  private processChunk(chunk: string, out: fs.WriteStream): void {
+    this.lineBuffer += chunk;
+    const lines = this.lineBuffer.split('\n');
+    this.lineBuffer = lines.pop() ?? '';
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        this.formatEvent(JSON.parse(line), out);
+      } catch {
+        // JSON でなければ無視
+      }
+    }
+  }
+
+  /** 1 イベントを人間が読める形式に変換して書き込む */
+  private formatEvent(ev: Record<string, unknown>, out: fs.WriteStream): void {
+    switch (ev.type) {
+      // ── 読む必要のないノイズ ──────────────────────────────────────────
+      case 'system':
+      case 'rate_limit_event':
+        return;
+
+      // ── Claude のメッセージ ───────────────────────────────────────────
+      case 'assistant': {
+        const msg = ev.message as Record<string, unknown> | undefined;
+        if (!msg) return;
+        const msgId = msg.id as string;
+        const content = msg.content as Array<Record<string, unknown>>;
+        if (!Array.isArray(content)) return;
+
+        if (!this.seenBlocks.has(msgId)) this.seenBlocks.set(msgId, new Map());
+        const seen = this.seenBlocks.get(msgId)!;
+
+        for (const block of content) {
+          switch (block.type) {
+            // thinking は省略（ノイズが多い）
+            case 'thinking':
+              break;
+
+            // テキスト応答：ストリーミング差分だけ書く
+            case 'text': {
+              const text = block.text as string ?? '';
+              const prev = seen.get('text') ?? 0;
+              const delta = text.slice(prev);
+              if (delta) out.write(delta);
+              seen.set('text', text.length);
+              break;
+            }
+
+            // ツール呼び出し：初回のみ表示
+            case 'tool_use': {
+              const key = `tool_${block.id as string}`;
+              if (!seen.has(key)) {
+                const summary = this.summarizeInput(
+                  block.name as string,
+                  block.input as Record<string, unknown>,
+                );
+                out.write(
+                  `\n${C.cyan}${C.bold}⚡ ${block.name as string}${C.reset}\n` +
+                  (summary ? `${C.dim}   ${summary}${C.reset}\n` : ''),
+                );
+                seen.set(key, 1);
+              }
+              break;
+            }
+          }
+        }
+        break;
+      }
+
+      // ── ツール実行結果 ────────────────────────────────────────────────
+      case 'user': {
+        const msg = ev.message as Record<string, unknown> | undefined;
+        if (!msg) return;
+        const content = msg.content as Array<Record<string, unknown>>;
+        if (!Array.isArray(content)) return;
+
+        for (const block of content) {
+          if (block.type !== 'tool_result') continue;
+          let text = '';
+          if (typeof block.content === 'string') {
+            text = block.content;
+          } else if (Array.isArray(block.content)) {
+            text = (block.content as Array<Record<string, unknown>>)
+              .map(c => c.text ?? '').join('');
+          }
+          // 先頭 10 行だけ表示
+          const lines = text.split('\n');
+          const preview = lines.slice(0, 10).join('\n');
+          const omitted = lines.length > 10 ? `\n   … +${lines.length - 10} lines` : '';
+          out.write(`${C.dim}${preview}${omitted}${C.reset}\n\n`);
+        }
+        break;
+      }
+
+      // ── 最終結果 ──────────────────────────────────────────────────────
+      case 'result': {
+        const ok = (ev.subtype as string) === 'success';
+        out.write(
+          ok
+            ? `\n${C.green}${C.bold}✅ 完了${C.reset}\n`
+            : `\n${C.red}${C.bold}❌ ${(ev.error as string) ?? 'Error'}${C.reset}\n`,
+        );
+        break;
+      }
+    }
+  }
+
+  /** ツール名に応じた入力サマリー文字列を返す */
+  private summarizeInput(name: string, input: Record<string, unknown>): string {
+    if (!input) return '';
+    switch (name) {
+      case 'Bash':
+        return `$ ${String(input.command ?? '').split('\n')[0].slice(0, 100)}`;
+      case 'Read':
+        return String(input.file_path ?? '');
+      case 'Write':
+        return `${String(input.file_path ?? '')}  (${String(input.content ?? '').length} chars)`;
+      case 'Edit':
+        return String(input.file_path ?? '');
+      case 'Grep':
+        return `"${String(input.pattern ?? '')}"  path: ${String(input.path ?? '.')}`;
+      case 'Glob':
+        return String(input.pattern ?? '');
+      case 'WebFetch':
+        return String(input.url ?? '').slice(0, 100);
+      case 'WebSearch':
+        return String(input.query ?? '');
+      default: {
+        return Object.keys(input)
+          .slice(0, 2)
+          .map(k => `${k}: ${JSON.stringify(input[k]).slice(0, 50)}`)
+          .join('  ');
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private – Terminal ウィンドウ
+  // ---------------------------------------------------------------------------
+
   private openTerminalWindow(logFile: string): void {
-    // heredoc で osascript に渡す（シングルクォートのエスケープ問題を回避）
     const script = `
 tell application "Terminal"
   activate
