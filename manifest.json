@@ -14,8 +14,8 @@
   "ui": "ui.html",
   "codegenLanguages": [
     {
-      "label": "Language Label",
-      "value": "language-value"
+      "label": "Implementation Plan",
+      "value": "implementation-plan"
     }
   ],
   "networkAccess": {
