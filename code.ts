@@ -88,8 +88,10 @@ function buildPlan(node: SceneNode): string {
 function notifySelection(): void {
   const selection = figma.currentPage.selection;
   selectedNode = selection.length > 0 ? selection[0] : null;
+  console.log('[code.ts] notifySelection called, selection.length=' + selection.length + ', node=' + (selectedNode ? selectedNode.name : 'null'));
 
   if (!selectedNode) {
+    console.log('[code.ts] postMessage NODE_SELECTED (empty)');
     figma.ui.postMessage({ type: 'NODE_SELECTED', nodeId: '', nodeName: '', nodeType: '' } as NodeSelectedMessage);
     return;
   }
@@ -100,6 +102,7 @@ function notifySelection(): void {
     nodeName: selectedNode.name,
     nodeType: selectedNode.type,
   };
+  console.log('[code.ts] postMessage NODE_SELECTED: ' + JSON.stringify(msg));
   figma.ui.postMessage(msg);
 }
 
@@ -111,9 +114,11 @@ figma.on('selectionchange', notifySelection);
 // ---------------------------------------------------------------------------
 figma.ui.onmessage = (raw: unknown) => {
   const msg = raw as UiToPluginMessage;
+  console.log('[code.ts] onmessage received: type=' + msg.type);
 
   if (msg.type === 'UI_READY') {
     // UI のロードが完了したら現在の選択状態を送る
+    console.log('[code.ts] UI_READY → calling notifySelection()');
     notifySelection();
   } else if (msg.type === 'GENERATE_PLAN') {
     // UI の「プランを生成」ボタンが押された

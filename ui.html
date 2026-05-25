@@ -298,9 +298,22 @@
     const elInputCwd    = document.getElementById('input-cwd');
 
     // -----------------------------------------------------------------------
+    // デバッグ用ログ（output-log に表示）
+    // -----------------------------------------------------------------------
+    function dbg(msg) {
+      const ts = new Date().toISOString().slice(11, 23);
+      const line = '[DBG ' + ts + '] ' + msg + '\n';
+      console.log(line);
+      elOutputLog.textContent += line;
+      elOutputLog.scrollTop = elOutputLog.scrollHeight;
+    }
+
+    // -----------------------------------------------------------------------
     // UI ロード完了を code.ts へ通知（初回選択状態を受け取るため）
     // -----------------------------------------------------------------------
+    dbg('UI script start — sending UI_READY');
     parent.postMessage({ pluginMessage: { type: 'UI_READY' } }, '*');
+    dbg('UI_READY sent');
 
     // -----------------------------------------------------------------------
     // 作業ディレクトリ: localStorage で永続化
@@ -344,11 +357,20 @@
     // code.ts からのメッセージを受信
     // -----------------------------------------------------------------------
     window.onmessage = function (event) {
-      const msg = event.data.pluginMessage;
-      if (!msg) return;
+      const raw = event.data;
+      dbg('window.onmessage fired — event.data=' + JSON.stringify(raw).slice(0, 120));
+
+      const msg = raw.pluginMessage;
+      if (!msg) {
+        dbg('pluginMessage is null/undefined, skipping');
+        return;
+      }
+
+      dbg('pluginMessage.type=' + msg.type);
 
       // ① ノード選択通知 → ノード情報を表示してプラン生成ボタンを有効化
       if (msg.type === 'NODE_SELECTED') {
+        dbg('NODE_SELECTED received: nodeId=' + msg.nodeId + ' name=' + msg.nodeName);
         currentPlan = null;
         elBtnImpl.disabled = true;
         elPlanText.textContent = 'ノードを選択して「プランを生成」を押してください';
@@ -356,6 +378,7 @@
 
         if (!msg.nodeId) {
           // 選択解除
+          dbg('nodeId empty → selection cleared, button disabled');
           elNodeInfo.style.display    = 'none';
           elPlaceholder.style.display = '';
           elBtnGenerate.disabled = true;
@@ -369,6 +392,7 @@
         elNodeInfo.style.display    = 'flex';
         elPlaceholder.style.display = 'none';
         elBtnGenerate.disabled = false;
+        dbg('btn-generate ENABLED');
       }
 
       // ② プラン生成完了 → プランを表示して実装ボタンを有効化
