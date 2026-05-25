@@ -308,12 +308,7 @@
       elOutputLog.scrollTop = elOutputLog.scrollHeight;
     }
 
-    // -----------------------------------------------------------------------
-    // UI ロード完了を code.ts へ通知（初回選択状態を受け取るため）
-    // -----------------------------------------------------------------------
-    dbg('UI script start — sending UI_READY');
-    parent.postMessage({ pluginMessage: { type: 'UI_READY' } }, '*');
-    dbg('UI_READY sent');
+    dbg('UI script start');
 
     // -----------------------------------------------------------------------
     // 作業ディレクトリ: localStorage で永続化
