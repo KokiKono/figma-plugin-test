@@ -1,0 +1,85 @@
+/**
+ * Shared type definitions between Figma plugin (code.ts / ui.html) and local NestJS server.
+ */
+
+// ---------------------------------------------------------------------------
+// Plugin UI → Server (WebSocket)
+// ---------------------------------------------------------------------------
+
+/** UI が「実装する」ボタンを押したときにサーバーへ送るメッセージ */
+export interface ImplementRequest {
+  type: 'implement';
+  /** codegen で生成した実装プラン（テキスト） */
+  plan: string;
+  /** 対象 Figma ノードの ID */
+  nodeId: string;
+  /** 対象 Figma ノードの名前 */
+  nodeName: string;
+  /** 対象 Figma ノードの種別 (FRAME, COMPONENT, etc.) */
+  nodeType: string;
+}
+
+// ---------------------------------------------------------------------------
+// Server → Plugin UI (WebSocket)
+// ---------------------------------------------------------------------------
+
+/** claude の標準出力チャンク */
+export interface OutputMessage {
+  type: 'output';
+  chunk: string;
+}
+
+/** 実行完了通知 */
+export interface DoneMessage {
+  type: 'done';
+  exitCode: number;
+}
+
+/** エラー通知 */
+export interface ErrorMessage {
+  type: 'error';
+  message: string;
+}
+
+/** WebSocket 接続確立通知 */
+export interface ConnectedMessage {
+  type: 'connected';
+}
+
+/** サーバーからプラグイン UI へ送るメッセージのユニオン型 */
+export type ServerMessage =
+  | ConnectedMessage
+  | OutputMessage
+  | DoneMessage
+  | ErrorMessage;
+
+// ---------------------------------------------------------------------------
+// code.ts → ui.html (figma.ui.postMessage)
+// ---------------------------------------------------------------------------
+
+/** codegen generate イベント後、プラグインコアから UI へ送るメッセージ */
+export interface PlanGeneratedMessage {
+  type: 'PLAN_GENERATED';
+  plan: string;
+  nodeId: string;
+  nodeName: string;
+  nodeType: string;
+}
+
+// ---------------------------------------------------------------------------
+// ui.html → code.ts (parent.postMessage)
+// ---------------------------------------------------------------------------
+
+/** 実装成功時に UI からプラグインコアへ通知 */
+export interface ImplementDoneMessage {
+  type: 'IMPLEMENT_DONE';
+}
+
+/** 実装失敗時に UI からプラグインコアへ通知 */
+export interface ImplementErrorMessage {
+  type: 'IMPLEMENT_ERROR';
+  error: string;
+}
+
+/** UI からプラグインコアへ送るメッセージのユニオン型 */
+export type UiToPluginMessage = ImplementDoneMessage | ImplementErrorMessage;
