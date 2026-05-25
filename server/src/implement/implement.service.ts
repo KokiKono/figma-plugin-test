@@ -1,0 +1,55 @@
+import { Injectable, Logger } from '@nestjs/common';
+import type { ImplementRequest, ServerMessage } from '@figma-plugin-test/shared';
+import { ExecutorService } from '../executor/executor.service';
+
+@Injectable()
+export class ImplementService {
+  private readonly logger = new Logger(ImplementService.name);
+
+  constructor(private readonly executor: ExecutorService) {}
+
+  /**
+   * claude CLI を実行し、出力を ServerMessage ストリームとして通知する。
+   */
+  async run(
+    request: ImplementRequest,
+    send: (msg: ServerMessage) => void,
+  ): Promise<void> {
+    this.logger.log(`Running implementation for node: ${request.nodeName} (${request.nodeId})`);
+
+    const prompt = this.buildPrompt(request);
+
+    let exitCode: number;
+    try {
+      exitCode = await this.executor.execute({ prompt }, (chunk) => {
+        send({ type: 'output', chunk });
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Execution error: ${message}`);
+      send({ type: 'error', message });
+      return;
+    }
+
+    send({ type: 'done', exitCode });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private
+  // ---------------------------------------------------------------------------
+
+  private buildPrompt(req: ImplementRequest): string {
+    return [
+      `You are a frontend engineer implementing a React component from a Figma design.`,
+      ``,
+      `Node information:`,
+      `- Name: ${req.nodeName}`,
+      `- Type: ${req.nodeType}`,
+      `- ID:   ${req.nodeId}`,
+      ``,
+      req.plan,
+      ``,
+      `Please implement the component now. Follow the existing project conventions.`,
+    ].join('\n');
+  }
+}
