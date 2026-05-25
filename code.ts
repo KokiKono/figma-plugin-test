@@ -15,13 +15,9 @@ type UiToPluginMessage =
   | { type: 'IMPLEMENT_ERROR'; error: string };
 
 // ---------------------------------------------------------------------------
-// UI を起動（プラグイン読み込み時に一度だけ表示）
+// capabilities: ["inspect"] では UI は Figma が自動表示するため
+// figma.showUI() は不要（呼ぶと "Cannot show UI" エラーになる）
 // ---------------------------------------------------------------------------
-figma.showUI(__html__, {
-  width: 440,
-  height: 640,
-  title: 'Figma → Local Implement',
-});
 
 // ---------------------------------------------------------------------------
 // ノード情報から実装プランのテキストを生成するヘルパー
@@ -68,13 +64,16 @@ function buildPlan(node: SceneNode): string {
 }
 
 // ---------------------------------------------------------------------------
-// Codegen イベント: プランを生成して UI へ送信
+// 選択変更イベント: ノード選択のたびにプランを生成して UI へ送信
+// (inspect capability では figma.codegen API は使えないため selectionchange を使用)
 // ---------------------------------------------------------------------------
-figma.codegen.on('generate', (event) => {
-  const node = event.node;
+function sendPlanForSelection(): void {
+  const selection = figma.currentPage.selection;
+  if (selection.length === 0) return;
+
+  const node = selection[0];
   const plan = buildPlan(node);
 
-  // UI にプランとノード情報を送信
   const msg: PlanGeneratedMessage = {
     type: 'PLAN_GENERATED',
     plan,
@@ -83,16 +82,13 @@ figma.codegen.on('generate', (event) => {
     nodeType: node.type,
   };
   figma.ui.postMessage(msg);
+}
 
-  // Inspect パネル（コードタブ）にも表示
-  return [
-    {
-      language: 'PLAINTEXT',
-      code: plan,
-      title: 'Implementation Plan',
-    },
-  ];
-});
+// 起動時に現在の選択状態を送信（パネルを開いたとき用）
+sendPlanForSelection();
+
+// 以降の選択変更を監視
+figma.on('selectionchange', sendPlanForSelection);
 
 // ---------------------------------------------------------------------------
 // UI からのメッセージを受信 → Figma 通知に変換
