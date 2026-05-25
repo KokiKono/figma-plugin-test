@@ -22,6 +22,7 @@ type PlanGeneratedMessage = {
 
 /** UI → code.ts */
 type UiToPluginMessage =
+  | { type: 'UI_READY' }
   | { type: 'GENERATE_PLAN' }
   | { type: 'IMPLEMENT_DONE' }
   | { type: 'IMPLEMENT_ERROR'; error: string };
@@ -102,8 +103,7 @@ function notifySelection(): void {
   figma.ui.postMessage(msg);
 }
 
-// 起動時 & 選択変更時に通知
-notifySelection();
+// 選択変更時に通知（起動時の初回は UI_READY を受けてから送る）
 figma.on('selectionchange', notifySelection);
 
 // ---------------------------------------------------------------------------
@@ -112,7 +112,10 @@ figma.on('selectionchange', notifySelection);
 figma.ui.onmessage = (raw: unknown) => {
   const msg = raw as UiToPluginMessage;
 
-  if (msg.type === 'GENERATE_PLAN') {
+  if (msg.type === 'UI_READY') {
+    // UI のロードが完了したら現在の選択状態を送る
+    notifySelection();
+  } else if (msg.type === 'GENERATE_PLAN') {
     // UI の「プランを生成」ボタンが押された
     if (!selectedNode) return;
     const plan = buildPlan(selectedNode);
