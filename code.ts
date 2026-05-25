@@ -20,9 +20,16 @@ type PlanGeneratedMessage = {
   nodeType: string;
 };
 
+/** code.ts → UI */
+type CwdLoadedMessage = {
+  type: 'CWD_LOADED';
+  cwd: string;
+};
+
 /** UI → code.ts */
 type UiToPluginMessage =
   | { type: 'GENERATE_PLAN' }
+  | { type: 'SAVE_CWD'; cwd: string }
   | { type: 'IMPLEMENT_DONE' }
   | { type: 'IMPLEMENT_ERROR'; error: string };
 
@@ -109,6 +116,12 @@ function notifySelection(): void {
 notifySelection();
 figma.on('selectionchange', notifySelection);
 
+// 保存済みの cwd を clientStorage から読んで UI へ送る
+figma.clientStorage.getAsync('cwd').then((saved) => {
+  const msg: CwdLoadedMessage = { type: 'CWD_LOADED', cwd: (saved as string) ?? '' };
+  figma.ui.postMessage(msg);
+});
+
 // ---------------------------------------------------------------------------
 // UI からのメッセージを受信
 // ---------------------------------------------------------------------------
@@ -128,6 +141,8 @@ figma.ui.onmessage = (raw: unknown) => {
       nodeType: selectedNode.type,
     };
     figma.ui.postMessage(reply);
+  } else if (msg.type === 'SAVE_CWD') {
+    figma.clientStorage.setAsync('cwd', msg.cwd);
   } else if (msg.type === 'IMPLEMENT_DONE') {
     figma.notify('✅ Implementation complete!');
   } else if (msg.type === 'IMPLEMENT_ERROR') {

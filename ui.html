@@ -311,13 +311,12 @@
     dbg('UI script start');
 
     // -----------------------------------------------------------------------
-    // 作業ディレクトリ: localStorage で永続化
+    // 作業ディレクトリ: figma.clientStorage (code.ts) で永続化
+    // 初期値は CWD_LOADED メッセージで受け取る
     // -----------------------------------------------------------------------
-    const CWD_KEY = 'figma-plugin-cwd';
-    elInputCwd.value = localStorage.getItem(CWD_KEY) || '';
     elInputCwd.addEventListener('input', function () {
-      localStorage.setItem(CWD_KEY, elInputCwd.value.trim());
       elInputCwd.classList.remove('invalid');
+      parent.postMessage({ pluginMessage: { type: 'SAVE_CWD', cwd: elInputCwd.value.trim() } }, '*');
     });
 
     // -----------------------------------------------------------------------
@@ -392,7 +391,13 @@
         dbg('btn-generate ENABLED');
       }
 
-      // ② プラン生成完了 → プランを表示して実装ボタンを有効化
+      // ② cwd の初期値を受信
+      if (msg.type === 'CWD_LOADED') {
+        elInputCwd.value = msg.cwd || '';
+        dbg('CWD_LOADED: ' + msg.cwd);
+      }
+
+      // ③ プラン生成完了 → プランを表示して実装ボタンを有効化
       if (msg.type === 'PLAN_GENERATED') {
         currentPlan = {
           plan:     msg.plan,
