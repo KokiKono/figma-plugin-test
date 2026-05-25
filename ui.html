@@ -123,11 +123,19 @@
       white-space: pre-wrap;
       word-break: break-word;
       color: var(--text);
+      resize: none;
+      outline: none;
     }
     .plan-text.empty {
       color: var(--text-muted);
       font-style: italic;
       font-family: inherit;
+    }
+    .plan-text[readonly] {
+      cursor: default;
+    }
+    .plan-text:not([readonly]):focus {
+      border-color: var(--accent);
     }
 
     /* ── Buttons ── */
@@ -273,7 +281,7 @@
   <!-- Plan 表示エリア -->
   <div class="plan-section">
     <div class="section-label">Implementation Plan</div>
-    <pre id="plan-text" class="plan-text empty">ノードを選択して「プランを生成」を押してください</pre>
+    <textarea id="plan-text" class="plan-text empty" readonly spellcheck="false">ノードを選択して「プランを生成」を押してください</textarea>
   </div>
 
   <!-- ボタン群 -->
@@ -404,7 +412,8 @@
         dbg('NODE_SELECTED received: nodeId=' + msg.nodeId + ' name=' + msg.nodeName);
         currentPlan = null;
         elBtnImpl.disabled = true;
-        elPlanText.textContent = 'ノードを選択して「プランを生成」を押してください';
+        elPlanText.value = 'ノードを選択して「プランを生成」を押してください';
+        elPlanText.setAttribute('readonly', '');
         elPlanText.classList.add('empty');
 
         if (!msg.nodeId) {
@@ -453,7 +462,8 @@
           parent.postMessage({ pluginMessage: { type: 'SAVE_BRANCH', branch: msg.suggestedBranch } }, '*');
         }
 
-        elPlanText.textContent = msg.plan;
+        elPlanText.value = msg.plan;
+        elPlanText.removeAttribute('readonly');
         elPlanText.classList.remove('empty');
         elBtnGenerate.disabled = false;
         elBtnImpl.disabled = false;
@@ -467,7 +477,8 @@
       if (!selectedNodeInfo) return;
       elBtnGenerate.disabled = true;
       elBtnImpl.disabled = true;
-      elPlanText.textContent = '生成中...';
+      elPlanText.value = '生成中...';
+      elPlanText.setAttribute('readonly', '');
       elPlanText.classList.add('empty');
       // code.ts にプラン生成を依頼
       parent.postMessage({ pluginMessage: { type: 'GENERATE_PLAN' } }, '*');
@@ -520,7 +531,7 @@
 
         const req = {
           type:     'implement',
-          plan:     plan.plan,
+          plan:     elPlanText.value,
           nodeId:   plan.nodeId,
           nodeName: plan.nodeName,
           nodeType: plan.nodeType,

@@ -99,57 +99,6 @@ figma.showUI(__html__);
 let selectedNode: SceneNode | null = null;
 
 // ---------------------------------------------------------------------------
-// ヘルパー：RGBA → CSS 色文字列
-// ---------------------------------------------------------------------------
-function paintToCSS(paint: Paint): string {
-  if (paint.type === 'SOLID') {
-    const { r, g, b } = paint.color;
-    const a = paint.opacity ?? 1;
-    const ri = Math.round(r * 255);
-    const gi = Math.round(g * 255);
-    const bi = Math.round(b * 255);
-    return a >= 1 ? `rgb(${ri},${gi},${bi})` : `rgba(${ri},${gi},${bi},${a.toFixed(2)})`;
-  }
-  if (paint.type === 'IMAGE') return '[image]';
-  if (paint.type === 'GRADIENT_LINEAR') return '[gradient-linear]';
-  if (paint.type === 'GRADIENT_RADIAL') return '[gradient-radial]';
-  return paint.type;
-}
-
-// ---------------------------------------------------------------------------
-// ヘルパー：ノードの fills / strokes を文字列化
-// ---------------------------------------------------------------------------
-function extractPaints(node: SceneNode, prop: 'fills' | 'strokes'): string[] {
-  if (!(prop in node)) return [];
-  const paints = (node as GeometryMixin)[prop];
-  if (!Array.isArray(paints)) return [];
-  return (paints as readonly Paint[])
-    .filter((p) => p.visible !== false)
-    .map(paintToCSS);
-}
-
-// ---------------------------------------------------------------------------
-// ヘルパー：子ノードの概要を最大 depth レベル分ツリー形式で返す
-// ---------------------------------------------------------------------------
-function summarizeChildren(node: SceneNode, depth: number, indent: string): string[] {
-  if (!('children' in node) || depth === 0) return [];
-  const lines: string[] = [];
-  for (const child of (node as ChildrenMixin).children.slice(0, 20)) {
-    let info = `${indent}- [${child.type}] "${child.name}"`;
-    if (child.type === 'TEXT') {
-      const chars = (child as TextNode).characters;
-      info += `: "${chars.slice(0, 60)}${chars.length > 60 ? '…' : ''}"`;
-    }
-    if ('width' in child) {
-      info += ` (${Math.round((child as LayoutMixin).width)}×${Math.round((child as LayoutMixin).height)})`;
-    }
-    lines.push(info);
-    lines.push(...summarizeChildren(child as SceneNode, depth - 1, indent + '  '));
-  }
-  return lines;
-}
-
-// ---------------------------------------------------------------------------
 // FigmaToCode で HTML/CSS を生成して返す
 //   nodesToJSON → Figma REST V1 JSON に変換 → htmlMain → HTML + CSS 文字列
 //   失敗時は空文字列を返してフォールバック。
@@ -192,64 +141,6 @@ async function buildPlan(node: SceneNode, fileKey: string): Promise<string> {
     `- Export the component as default.`,
     `- Decompose child elements into sub-components where appropriate.`,
   ];
-
-  // ── レイアウト情報（Frame / Component / Instance）───────────────────────
-  if (
-    node.type === 'FRAME' ||
-    node.type === 'COMPONENT' ||
-    node.type === 'INSTANCE'
-  ) {
-    const frame = node as FrameNode | ComponentNode | InstanceNode;
-    lines.push(``, `## Layout`);
-    lines.push(`- Width:  ${Math.round(frame.width)}px`);
-    lines.push(`- Height: ${Math.round(frame.height)}px`);
-    lines.push(`- LayoutMode: ${frame.layoutMode ?? 'NONE'}`);
-    if (frame.layoutMode !== 'NONE') {
-      lines.push(`- Gap:    ${frame.itemSpacing}px`);
-      lines.push(`- Padding: top=${frame.paddingTop} right=${frame.paddingRight} bottom=${frame.paddingBottom} left=${frame.paddingLeft}`);
-      lines.push(`- PrimaryAxis: ${frame.primaryAxisAlignItems}`);
-      lines.push(`- CounterAxis: ${frame.counterAxisAlignItems}`);
-    }
-    if ('cornerRadius' in frame) {
-      const r = (frame as FrameNode).cornerRadius;
-      if (typeof r === 'number' && r > 0) lines.push(`- BorderRadius: ${r}px`);
-    }
-  }
-
-  // ── テキストノード ────────────────────────────────────────────────────────
-  if (node.type === 'TEXT') {
-    const text = node as TextNode;
-    lines.push(``, `## Text`);
-    lines.push(`- Content : "${text.characters}"`);
-    if (typeof text.fontSize === 'number') lines.push(`- FontSize: ${text.fontSize}px`);
-    if (typeof text.fontName !== 'symbol') {
-      const fn = text.fontName as FontName;
-      lines.push(`- Font    : ${fn.family} ${fn.style}`);
-    }
-    if (typeof text.textAlignHorizontal === 'string') lines.push(`- Align   : ${text.textAlignHorizontal}`);
-    if (typeof text.lineHeight !== 'symbol' && typeof text.lineHeight === 'object') {
-      const lh = text.lineHeight as LineHeight;
-      if ('value' in lh) lines.push(`- LineHeight: ${lh.value}${lh.unit === 'PERCENT' ? '%' : 'px'}`);
-    }
-  }
-
-  // ── ビジュアルスタイル ────────────────────────────────────────────────────
-  const fills = extractPaints(node, 'fills');
-  const strokes = extractPaints(node, 'strokes');
-  if (fills.length > 0 || strokes.length > 0) {
-    lines.push(``, `## Visual Style`);
-    if (fills.length > 0) lines.push(`- Fill   : ${fills.join(', ')}`);
-    if (strokes.length > 0) lines.push(`- Stroke : ${strokes.join(', ')}`);
-  }
-  if ('opacity' in node && (node as BlendMixin).opacity < 1) {
-    lines.push(`- Opacity: ${((node as BlendMixin).opacity * 100).toFixed(0)}%`);
-  }
-
-  // ── 子要素ツリー（2階層まで）─────────────────────────────────────────────
-  if ('children' in node && (node as ChildrenMixin).children.length > 0) {
-    lines.push(``, `## Children (${(node as ChildrenMixin).children.length} direct)`);
-    lines.push(...summarizeChildren(node, 2, ''));
-  }
 
   // ── FigmaToCode による HTML/CSS 生成 ─────────────────────────────────────
   //   Claude へ渡すプロンプトに具体的な HTML 構造と CSS スタイルを含めることで

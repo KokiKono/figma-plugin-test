@@ -51,6 +51,13 @@ const buildOptions = {
   external: ['react', 'react-dom'],
 
   logLevel: 'info',
+
+  // Suppress "Cannot find base config file tsconfig/base.json" from the
+  // FigmaToCode submodule's tsconfig.json (its monorepo workspace package
+  // is not installed here; esbuild ignores the missing extends at runtime).
+  logOverride: {
+    'tsconfig.json': 'silent',
+  },
 };
 
 if (watch) {
