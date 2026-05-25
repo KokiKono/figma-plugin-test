@@ -21,9 +21,10 @@ export class ImplementService {
 
     let exitCode: number;
     try {
-      exitCode = await this.executor.execute({ prompt, cwd: request.cwd || undefined }, (chunk) => {
-        send({ type: 'output', chunk });
-      });
+      exitCode = await this.executor.execute(
+        { prompt, cwd: request.cwd || undefined, branch: request.branch || undefined },
+        (chunk) => { send({ type: 'output', chunk }); },
+      );
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Execution error: ${message}`);
@@ -44,15 +45,6 @@ export class ImplementService {
   // ---------------------------------------------------------------------------
 
   private buildPrompt(req: ImplementRequest): string {
-    const branchSection = req.branch
-      ? [
-          ``,
-          `## Git Branch`,
-          `Before making any changes, switch to (or create) the branch: \`${req.branch}\``,
-          `  git checkout ${req.branch} 2>/dev/null || git checkout -b ${req.branch}`,
-        ].join('\n')
-      : '';
-
     return [
       `You are a frontend engineer implementing a React component from a Figma design.`,
       ``,
@@ -60,7 +52,6 @@ export class ImplementService {
       `- Name: ${req.nodeName}`,
       `- Type: ${req.nodeType}`,
       `- ID:   ${req.nodeId}`,
-      branchSection,
       ``,
       req.plan,
       ``,

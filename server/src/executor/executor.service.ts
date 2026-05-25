@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { exec, spawn } from 'child_process';
+import { exec, spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -8,6 +8,8 @@ import { which } from './which';
 export interface ExecuteOptions {
   prompt: string;
   cwd?: string;
+  /** チェックアウトするブランチ名（省略時はブランチ操作なし）*/
+  branch?: string;
 }
 
 const CLAUDE_LOG_FILE = path.join(os.tmpdir(), 'claude-figma-output.log');
@@ -54,13 +56,19 @@ export class ExecutorService {
       this.lineBuffer = '';
       this.seenBlocks.clear();
 
+      // ── git checkout（Claude 起動前に直接実行）───────────────────────
+      const gitLog = opts.branch ? this.gitCheckout(opts.branch, cwd) : '';
+
       // ── ログファイルを今回の実行分でリセット ──────────────────────────
       const header =
         `${C.yellow}${'━'.repeat(60)}${C.reset}\n` +
         `${C.bold} Claude Execution${C.reset}\n` +
         `${C.dim} cwd : ${cwd}${C.reset}\n` +
+        (opts.branch ? `${C.dim} branch: ${opts.branch}${C.reset}\n` : '') +
         `${C.dim} time: ${new Date().toLocaleString('ja-JP')}${C.reset}\n` +
-        `${C.yellow}${'━'.repeat(60)}${C.reset}\n\n`;
+        `${C.yellow}${'━'.repeat(60)}${C.reset}\n` +
+        gitLog +
+        `\n`;
 
       fs.writeFileSync(CLAUDE_LOG_FILE, header, 'utf8');
       const logStream = fs.createWriteStream(CLAUDE_LOG_FILE, { flags: 'a' });
@@ -118,6 +126,48 @@ export class ExecutorService {
     } else {
       this.logger.warn('abort() called but no process is running');
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private – git
+  // ---------------------------------------------------------------------------
+
+  /**
+   * 指定ブランチへ checkout する。存在しなければ新規作成。
+   * @returns ログ表示用の文字列（ANSI 付き）
+   */
+  private gitCheckout(branch: string, cwd: string): string {
+    this.logger.log(`git checkout ${branch} (cwd=${cwd})`);
+
+    // まず既存ブランチへ切り替えを試みる
+    const checkout = spawnSync('git', ['checkout', branch], {
+      cwd,
+      encoding: 'utf8',
+    });
+
+    if (checkout.status === 0) {
+      const msg = `${C.green}✔ git checkout ${branch}${C.reset}\n`;
+      this.logger.log(`git checkout ${branch}: ok`);
+      return msg;
+    }
+
+    // ブランチが存在しなければ新規作成
+    const create = spawnSync('git', ['checkout', '-b', branch], {
+      cwd,
+      encoding: 'utf8',
+    });
+
+    if (create.status === 0) {
+      const msg = `${C.green}✔ git checkout -b ${branch}${C.reset}\n`;
+      this.logger.log(`git checkout -b ${branch}: ok`);
+      return msg;
+    }
+
+    // 失敗
+    const errMsg = (create.stderr ?? checkout.stderr ?? '').trim();
+    const msg = `${C.red}✘ git checkout failed: ${errMsg}${C.reset}\n`;
+    this.logger.error(`git checkout failed: ${errMsg}`);
+    return msg;
   }
 
   // ---------------------------------------------------------------------------
