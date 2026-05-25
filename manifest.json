@@ -4,7 +4,7 @@
   "api": "1.0.0",
   "main": "code.js",
   "capabilities": [
-    "codegen"
+    "inspect"
   ],
   "enableProposedApi": false,
   "documentAccess": "dynamic-page",
@@ -12,12 +12,6 @@
     "dev"
   ],
   "ui": "ui.html",
-  "codegenLanguages": [
-    {
-      "label": "Implementation Plan",
-      "value": "implementation-plan"
-    }
-  ],
   "networkAccess": {
     "allowedDomains": [
       "ws://localhost:38756",
