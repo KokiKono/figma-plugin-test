@@ -354,10 +354,12 @@
     // -----------------------------------------------------------------------
     // 状態
     // -----------------------------------------------------------------------
-    /** @type {{ plan: string, nodeId: string, nodeName: string, nodeType: string } | null} */
+    /** @type {{ plan: string, nodeId: string, nodeName: string, nodeType: string, fileKey: string } | null} */
     let currentPlan = null;
     /** 現在選択中のノード情報（プラン生成前） */
     let selectedNodeInfo = null;
+    /** Figma ファイルキー（MCP 参照用） */
+    let currentFileKey = '';
     /** @type {WebSocket | null} */
     let ws = null;
 
@@ -415,6 +417,7 @@
           return;
         }
 
+        currentFileKey = msg.fileKey || '';
         selectedNodeInfo = { nodeId: msg.nodeId, nodeName: msg.nodeName, nodeType: msg.nodeType };
         elNodeType.textContent = msg.nodeType;
         elNodeName.textContent = msg.nodeName;
@@ -442,6 +445,7 @@
           nodeId:   msg.nodeId,
           nodeName: msg.nodeName,
           nodeType: msg.nodeType,
+          fileKey:  msg.fileKey || currentFileKey,
         };
         // ブランチ候補をセット（ユーザーが入力済みでも上書きして最新候補を提示）
         if (msg.suggestedBranch) {
@@ -522,6 +526,7 @@
           nodeType: plan.nodeType,
           cwd:      cwd,
           branch:   elInputBranch.value.trim() || undefined,
+          fileKey:  plan.fileKey || undefined,
         };
         // NestJS @SubscribeMessage は { event, data } 形式を期待する
         ws.send(JSON.stringify({ event: 'implement', data: req }));

@@ -21,6 +21,8 @@ export interface ImplementRequest {
   cwd: string;
   /** 作業ブランチ名（省略時はブランチ操作なし） */
   branch?: string;
+  /** Figma ファイルキー（MCP 参照用）*/
+  fileKey?: string;
 }
 
 /** UI が「中断」ボタンを押したときにサーバーへ送るメッセージ */
