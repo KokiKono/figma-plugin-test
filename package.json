@@ -8,15 +8,15 @@
     "server"
   ],
   "scripts": {
-    "dev": "concurrently -n plugin,server -c cyan,green \"npm run watch\" \"npm run server:dev\"",
+    "dev": "concurrently -n plugin,server -c cyan,green \"bun run watch\" \"bun run server:dev\"",
     "build": "node esbuild.plugin.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "watch": "node esbuild.plugin.mjs --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "server:dev": "npm -w server run start:dev",
-    "server:build": "npm -w server run build",
-    "server:start": "npm -w server run start:prod"
+    "server:dev": "bun --filter @figma-plugin-test/server run start:dev",
+    "server:build": "bun --filter @figma-plugin-test/server run build",
+    "server:start": "bun --filter @figma-plugin-test/server run start:prod"
   },
   "author": "",
   "license": "",
