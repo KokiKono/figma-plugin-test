@@ -25,7 +25,13 @@ export class ExecutorService {
   ): Promise<number> {
     return new Promise((resolve, reject) => {
       const claudePath = which('claude');
-      this.logger.log(`Spawning: ${claudePath} (cwd=${opts.cwd ?? process.cwd()})`);
+      const cwd = opts.cwd ?? process.cwd();
+      this.logger.log(`Spawning: ${claudePath} (cwd=${cwd})`);
+
+      // ターミナルに区切り線を出力
+      process.stdout.write(`\n${'─'.repeat(60)}\n`);
+      process.stdout.write(`[claude] cwd: ${cwd}\n`);
+      process.stdout.write(`${'─'.repeat(60)}\n`);
 
       const proc = spawn(
         claudePath,
@@ -36,7 +42,7 @@ export class ExecutorService {
           '--verbose',
         ],
         {
-          cwd: opts.cwd ?? process.cwd(),
+          cwd,
           env: { ...process.env },
           // stdin は不要
           stdio: ['ignore', 'pipe', 'pipe'],
@@ -44,7 +50,11 @@ export class ExecutorService {
       );
 
       proc.stdout.on('data', (data: Buffer) => {
-        onChunk(data.toString('utf8'));
+        const text = data.toString('utf8');
+        // WebSocket クライアント（Figma UI）へ転送
+        onChunk(text);
+        // ターミナルにもリアルタイム表示
+        process.stdout.write(text);
       });
 
       proc.stderr.on('data', (data: Buffer) => {
@@ -55,6 +65,9 @@ export class ExecutorService {
 
       proc.on('close', (code) => {
         const exitCode = code ?? 0;
+        process.stdout.write(`${'─'.repeat(60)}\n`);
+        process.stdout.write(`[claude] exit code: ${exitCode}\n`);
+        process.stdout.write(`${'─'.repeat(60)}\n\n`);
         this.logger.log(`claude exited with code ${exitCode}`);
         resolve(exitCode);
       });
