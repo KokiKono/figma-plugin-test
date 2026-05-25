@@ -276,16 +276,6 @@ async function buildPlan(node: SceneNode, fileKey: string): Promise<string> {
     );
   }
 
-  // ── Figma MCP 指示 ────────────────────────────────────────────────────────
-  lines.push(
-    ``,
-    `## How to get full design context`,
-    `Use the Figma MCP tools to get accurate styles and visuals before writing code:`,
-    `1. mcp__Figma__get_design_context  fileKey="${fileKey}"  nodeId="${node.id}"`,
-    `2. mcp__Figma__get_screenshot      fileKey="${fileKey}"  nodeId="${node.id}"`,
-    `These return the exact CSS properties, color tokens, spacing, and a screenshot.`,
-  );
-
   return lines.join('\n');
 }
 
