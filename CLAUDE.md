@@ -92,12 +92,10 @@ Types live in `shared/src/index.ts`. Plugin UI → Server: `ImplementRequest` (p
 You are a frontend engineer implementing a React component from a Figma design.
 
 Node information: name / type / id
-{plan}   ← includes layout, fills, children tree, FigmaToCode HTML/CSS, Figma MCP hints
+{plan}   ← includes layout, fills, children tree, FigmaToCode HTML/CSS
 
 Please implement the component now. Follow the existing project conventions.
 ```
-
-The plan instructs Claude to call `mcp__Figma__get_design_context` and `mcp__Figma__get_screenshot` for pixel-accurate reference before writing code.
 
 ### FigmaToCode settings (`code.ts: FTC_SETTINGS`)
 
