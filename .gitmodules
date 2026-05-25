@@ -1,3 +1,4 @@
 [submodule "third_party/FigmaToCode"]
 	path = third_party/FigmaToCode
 	url = https://github.com/bernaferrari/FigmaToCode.git
+	ignore = untracked
