@@ -80,7 +80,8 @@ export class ExecutorService {
       const proc = this.currentProc = spawn(
         claudePath,
         ['--print', opts.prompt, '--output-format', 'stream-json', '--verbose'],
-        { cwd, env: { ...process.env }, stdio: ['ignore', 'pipe', 'pipe'] },
+        // stdin を pipe にして、UI からのユーザー入力を stdin へ書き込めるようにする
+        { cwd, env: { ...process.env }, stdio: ['pipe', 'pipe', 'pipe'] },
       );
 
       proc.stdout.on('data', (data: Buffer) => {
@@ -126,6 +127,24 @@ export class ExecutorService {
     } else {
       this.logger.warn('abort() called but no process is running');
     }
+  }
+
+  /**
+   * 実行中の claude プロセスの stdin へテキストを送る。
+   * UI でユーザーが入力した文字列をそのまま渡してください（末尾改行は自動付与）。
+   */
+  sendInput(text: string): void {
+    if (!this.currentProc) {
+      this.logger.warn('sendInput() called but no process is running');
+      return;
+    }
+    if (!this.currentProc.stdin) {
+      this.logger.warn('sendInput() called but stdin is not available');
+      return;
+    }
+    const payload = text.endsWith('\n') ? text : text + '\n';
+    this.logger.log(`sendInput: ${JSON.stringify(payload)}`);
+    this.currentProc.stdin.write(payload, 'utf8');
   }
 
   // ---------------------------------------------------------------------------

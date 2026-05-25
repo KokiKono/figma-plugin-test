@@ -10,7 +10,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, WebSocket } from 'ws';
-import type { ImplementRequest, ServerMessage } from '@figma-plugin-test/shared';
+import type { ImplementRequest, ServerMessage, UserInputRequest } from '@figma-plugin-test/shared';
 import { ImplementService } from './implement.service';
 
 /**
@@ -76,6 +76,19 @@ export class ImplementGateway
     // プロセスが close されたら implement の run() が終了し
     // exitCode < 0 → stopped メッセージを送る
     this.safeSend(client, { type: 'stopped' });
+  }
+
+  // -------------------------------------------------------------------------
+  // 'user_input' メッセージハンドラ
+  // UI でユーザーが入力したテキストを claude の stdin へ転送する
+  // -------------------------------------------------------------------------
+  @SubscribeMessage('user_input')
+  handleUserInput(
+    @MessageBody() data: UserInputRequest,
+    @ConnectedSocket() _client: WebSocket,
+  ): void {
+    this.logger.log(`User input received: ${JSON.stringify(data.text)}`);
+    this.implementService.sendInput(data.text);
   }
 
   // -------------------------------------------------------------------------

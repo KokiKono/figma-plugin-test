@@ -40,6 +40,11 @@ export class ImplementService {
     this.executor.abort();
   }
 
+  /** 実行中の claude プロセスの stdin へテキストを送る */
+  sendInput(text: string): void {
+    this.executor.sendInput(text);
+  }
+
   // ---------------------------------------------------------------------------
   // Private
   // ---------------------------------------------------------------------------

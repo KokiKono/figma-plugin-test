@@ -30,6 +30,12 @@ export interface StopRequest {
   type: 'stop';
 }
 
+/** UI から Claude の stdin へテキストを送るメッセージ */
+export interface UserInputRequest {
+  type: 'user_input';
+  text: string;
+}
+
 // ---------------------------------------------------------------------------
 // Server → Plugin UI (WebSocket)
 // ---------------------------------------------------------------------------
@@ -62,13 +68,21 @@ export interface ConnectedMessage {
   type: 'connected';
 }
 
+/** Claude がユーザー入力を待っているときの通知（stdout に質問が現れたとき） */
+export interface InputRequestMessage {
+  type: 'input_request';
+  /** Claude が表示した質問テキスト */
+  prompt: string;
+}
+
 /** サーバーからプラグイン UI へ送るメッセージのユニオン型 */
 export type ServerMessage =
   | ConnectedMessage
   | OutputMessage
   | DoneMessage
   | StoppedMessage
-  | ErrorMessage;
+  | ErrorMessage
+  | InputRequestMessage;
 
 // ---------------------------------------------------------------------------
 // code.ts → ui.html (figma.ui.postMessage)

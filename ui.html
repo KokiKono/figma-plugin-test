@@ -241,6 +241,55 @@
       word-break: break-all;
       color: #cdd6f4;
     }
+
+    /* ── Claude stdin 入力エリア ── */
+    .stdin-section {
+      padding: 6px 16px 8px;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      display: none; /* 実行中のみ表示 */
+    }
+    .stdin-section.visible {
+      display: block;
+    }
+    .stdin-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .stdin-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--yellow);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 5px;
+    }
+    .stdin-input {
+      flex: 1;
+      padding: 6px 10px;
+      background: #12121c;
+      border: 1px solid var(--yellow);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 11px;
+      outline: none;
+    }
+    .stdin-input:focus {
+      border-color: var(--accent);
+    }
+    .btn-stdin-send {
+      background: var(--yellow);
+      color: #1e1e2e;
+      border: none;
+      border-radius: var(--radius);
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-stdin-send:hover { opacity: 0.85; }
   </style>
 </head>
 <body>
@@ -309,6 +358,22 @@
     <pre id="output-log" class="output-log"></pre>
   </div>
 
+  <!-- Claude stdin 入力エリア（実行中のみ表示） -->
+  <div class="stdin-section" id="stdin-section">
+    <div class="stdin-label">↩ Claude への入力（Enter or 送信）</div>
+    <div class="stdin-row">
+      <input
+        id="stdin-input"
+        class="stdin-input"
+        type="text"
+        placeholder="y / n / テキストを入力..."
+        spellcheck="false"
+        autocomplete="off"
+      />
+      <button class="btn-stdin-send" id="btn-stdin-send">送信</button>
+    </div>
+  </div>
+
   <script>
     // -----------------------------------------------------------------------
     // 定数
@@ -328,10 +393,13 @@
     const elStatusDot   = document.getElementById('status-dot');
     const elStatusText  = document.getElementById('status-text');
     const elOutputLog   = document.getElementById('output-log');
-    const elBtnClear    = document.getElementById('btn-clear');
-    const elBtnStop     = document.getElementById('btn-stop');
-    const elInputCwd    = document.getElementById('input-cwd');
-    const elInputBranch = document.getElementById('input-branch');
+    const elBtnClear      = document.getElementById('btn-clear');
+    const elBtnStop       = document.getElementById('btn-stop');
+    const elInputCwd      = document.getElementById('input-cwd');
+    const elInputBranch   = document.getElementById('input-branch');
+    const elStdinSection  = document.getElementById('stdin-section');
+    const elStdinInput    = document.getElementById('stdin-input');
+    const elBtnStdinSend  = document.getElementById('btn-stdin-send');
 
     // -----------------------------------------------------------------------
     // デバッグ用ログ（output-log に表示）
@@ -378,6 +446,13 @@
       elStatusDot.className = 'status-dot ' + state;
       elStatusText.textContent = text;
       elBtnStop.style.display = (state === 'running') ? '' : 'none';
+      // 実行中のみ stdin 入力エリアを表示
+      if (state === 'running') {
+        elStdinSection.classList.add('visible');
+      } else {
+        elStdinSection.classList.remove('visible');
+        elStdinInput.value = '';
+      }
     }
 
     function appendLog(text) {
@@ -500,6 +575,22 @@
     });
 
     elBtnClear.addEventListener('click', clearLog);
+
+    // -----------------------------------------------------------------------
+    // Claude stdin 入力の送信
+    // -----------------------------------------------------------------------
+    function sendStdinInput() {
+      const text = elStdinInput.value;
+      if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ event: 'user_input', data: { type: 'user_input', text } }));
+      appendLog('\n[you → claude] ' + text + '\n');
+      elStdinInput.value = '';
+    }
+
+    elBtnStdinSend.addEventListener('click', sendStdinInput);
+    elStdinInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') sendStdinInput();
+    });
 
     elBtnStop.addEventListener('click', function () {
       if (ws && ws.readyState === WebSocket.OPEN) {
