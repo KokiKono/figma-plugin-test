@@ -1,18 +1,15 @@
 {
   "compilerOptions": {
     "target": "es6",
-    "module": "esnext",
-    "moduleResolution": "bundler",
+    "module": "none",
+    "ignoreDeprecations": "6.0",
     "lib": ["es2020"],
     "strict": true,
     "typeRoots": [
       "./node_modules/@types",
       "./node_modules/@figma"
     ],
-    "types": ["plugin-typings"],
-    "paths": {
-      "@figma-plugin-test/shared": ["./shared/src/index.ts"]
-    }
+    "types": ["plugin-typings"]
   },
   "exclude": [
     "server",

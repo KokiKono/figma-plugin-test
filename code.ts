@@ -1,7 +1,18 @@
-import type {
-  PlanGeneratedMessage,
-  UiToPluginMessage,
-} from '@figma-plugin-test/shared';
+// ---------------------------------------------------------------------------
+// 型定義（shared/src/index.ts と同期を保つこと）
+// module: "none" のためファイルをスクリプトとして保つために import type は使わない
+// ---------------------------------------------------------------------------
+type PlanGeneratedMessage = {
+  type: 'PLAN_GENERATED';
+  plan: string;
+  nodeId: string;
+  nodeName: string;
+  nodeType: string;
+};
+
+type UiToPluginMessage =
+  | { type: 'IMPLEMENT_DONE' }
+  | { type: 'IMPLEMENT_ERROR'; error: string };
 
 // ---------------------------------------------------------------------------
 // UI を起動（プラグイン読み込み時に一度だけ表示）
