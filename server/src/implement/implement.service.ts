@@ -21,7 +21,7 @@ export class ImplementService {
 
     let exitCode: number;
     try {
-      exitCode = await this.executor.execute({ prompt }, (chunk) => {
+      exitCode = await this.executor.execute({ prompt, cwd: request.cwd || undefined }, (chunk) => {
         send({ type: 'output', chunk });
       });
     } catch (err: unknown) {

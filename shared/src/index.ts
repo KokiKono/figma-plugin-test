@@ -17,6 +17,8 @@ export interface ImplementRequest {
   nodeName: string;
   /** 対象 Figma ノードの種別 (FRAME, COMPONENT, etc.) */
   nodeType: string;
+  /** claude CLI を実行するローカルディレクトリ（絶対パス） */
+  cwd: string;
 }
 
 // ---------------------------------------------------------------------------

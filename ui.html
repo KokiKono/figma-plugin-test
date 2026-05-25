@@ -65,6 +65,34 @@
       padding: 4px 0;
     }
 
+    /* ── CWD input ── */
+    .cwd-section {
+      padding: 8px 16px 6px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .cwd-input {
+      width: 100%;
+      margin-top: 5px;
+      padding: 6px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 11px;
+      outline: none;
+    }
+    .cwd-input:focus {
+      border-color: var(--accent);
+    }
+    .cwd-input::placeholder {
+      color: var(--text-muted);
+    }
+    .cwd-input.invalid {
+      border-color: var(--red);
+    }
+
     /* ── Plan area ── */
     .plan-section {
       flex: 1;
@@ -207,6 +235,18 @@
     <p id="placeholder" class="placeholder-text">Figma Dev Mode でノードを選択してください</p>
   </div>
 
+  <!-- 作業ディレクトリ入力 -->
+  <div class="cwd-section">
+    <label class="section-label" for="input-cwd">作業ディレクトリ（claude 実行場所）</label>
+    <input
+      id="input-cwd"
+      class="cwd-input"
+      type="text"
+      placeholder="/Users/yourname/your-project"
+      spellcheck="false"
+    />
+  </div>
+
   <!-- Plan 表示エリア -->
   <div class="plan-section">
     <div class="section-label">Implementation Plan</div>
@@ -255,6 +295,17 @@
     const elStatusText  = document.getElementById('status-text');
     const elOutputLog   = document.getElementById('output-log');
     const elBtnClear    = document.getElementById('btn-clear');
+    const elInputCwd    = document.getElementById('input-cwd');
+
+    // -----------------------------------------------------------------------
+    // 作業ディレクトリ: localStorage で永続化
+    // -----------------------------------------------------------------------
+    const CWD_KEY = 'figma-plugin-cwd';
+    elInputCwd.value = localStorage.getItem(CWD_KEY) || '';
+    elInputCwd.addEventListener('input', function () {
+      localStorage.setItem(CWD_KEY, elInputCwd.value.trim());
+      elInputCwd.classList.remove('invalid');
+    });
 
     // -----------------------------------------------------------------------
     // 状態
@@ -349,7 +400,14 @@
     // -----------------------------------------------------------------------
     elBtnImpl.addEventListener('click', function () {
       if (!currentPlan) return;
-      connectAndImplement(currentPlan);
+      const cwd = elInputCwd.value.trim();
+      if (!cwd) {
+        elInputCwd.classList.add('invalid');
+        elInputCwd.focus();
+        elInputCwd.placeholder = '⚠ 作業ディレクトリを入力してください';
+        return;
+      }
+      connectAndImplement(currentPlan, cwd);
     });
 
     elBtnClear.addEventListener('click', clearLog);
@@ -357,7 +415,7 @@
     // -----------------------------------------------------------------------
     // WebSocket 接続 → 実装リクエスト送信
     // -----------------------------------------------------------------------
-    function connectAndImplement(plan) {
+    function connectAndImplement(plan, cwd) {
       // 既存の接続を閉じる
       if (ws && ws.readyState < 2) {
         ws.close();
@@ -372,14 +430,15 @@
       ws.addEventListener('open', function () {
         setStatus('running', '実行中...');
         appendLog('[connected] WebSocket 接続確立\n');
+        appendLog('[cwd] ' + cwd + '\n');
 
-        /** @type {import('@figma-plugin-test/shared').ImplementRequest} */
         const req = {
           type:     'implement',
           plan:     plan.plan,
           nodeId:   plan.nodeId,
           nodeName: plan.nodeName,
           nodeType: plan.nodeType,
+          cwd:      cwd,
         };
         ws.send(JSON.stringify(req));
       });
