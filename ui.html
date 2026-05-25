@@ -471,7 +471,8 @@
           nodeType: plan.nodeType,
           cwd:      cwd,
         };
-        ws.send(JSON.stringify(req));
+        // NestJS @SubscribeMessage は { event, data } 形式を期待する
+        ws.send(JSON.stringify({ event: 'implement', data: req }));
       });
 
       ws.addEventListener('message', function (event) {
