@@ -14,9 +14,9 @@
     "lint:fix": "eslint . --fix",
     "watch": "node esbuild.plugin.mjs --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "server:dev": "bun --filter @figma-plugin-test/server run start:dev",
-    "server:build": "bun --filter @figma-plugin-test/server run build",
-    "server:start": "bun --filter @figma-plugin-test/server run start:prod"
+    "server:dev": "cd server && bun run start:dev",
+    "server:build": "cd server && bun run build",
+    "server:start": "cd server && bun run start:prod"
   },
   "author": "",
   "license": "",
