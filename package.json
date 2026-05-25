@@ -8,6 +8,7 @@
     "server"
   ],
   "scripts": {
+    "dev": "concurrently -n plugin,server -c cyan,green \"npm run watch\" \"npm run server:dev\"",
     "build": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -22,6 +23,7 @@
     "@eslint/js": "^10.0.1",
     "@figma/eslint-plugin-figma-plugins": "*",
     "@figma/plugin-typings": "*",
+    "concurrently": "^9.2.1",
     "eslint": "^10.4.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.57.1"

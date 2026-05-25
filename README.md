@@ -96,14 +96,18 @@ npm run build
 
 ## 起動方法
 
-### 1. ローカルサーバーを起動
+### 1. 開発サーバーを起動（推奨）
 
 ```bash
-# 開発モード（ファイル変更で自動再起動）
-npm run server:dev
+npm run dev
+```
 
-# 本番モード
-npm run server:start
+プラグイン（`tsc --watch`）とサーバー（`nest start --watch`）を**同時にホットリロード**で起動します。  
+ファイルを保存するたびに自動で再ビルド・再起動されます。
+
+```
+[plugin] code.ts の変更を検知 → code.js を自動再生成
+[server] server/src/ の変更を検知 → NestJS を自動再起動
 ```
 
 起動後、以下のエンドポイントが有効になります：
@@ -135,11 +139,17 @@ npm run server:start
 ## 開発コマンド
 
 ```bash
-# プラグイン TypeScript をウォッチビルド
+# plugin + server を同時にホットリロード（通常の開発はこれだけでOK）
+npm run dev
+
+# プラグインのみウォッチビルド
 npm run watch
 
-# サーバーをウォッチモードで起動
+# サーバーのみウォッチ起動
 npm run server:dev
+
+# プラグインを1回ビルド
+npm run build
 
 # サーバーをプロダクションビルド
 npm run server:build
