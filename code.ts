@@ -15,9 +15,10 @@ type UiToPluginMessage =
   | { type: 'IMPLEMENT_ERROR'; error: string };
 
 // ---------------------------------------------------------------------------
-// capabilities: ["inspect"] では UI は Figma が自動表示するため
-// figma.showUI() は不要（呼ぶと "Cannot show UI" エラーになる）
+// inspect capability では width/height/title を指定すると "Cannot show UI"
+// になるため、オプションなしで showUI を呼ぶ
 // ---------------------------------------------------------------------------
+figma.showUI(__html__);
 
 // ---------------------------------------------------------------------------
 // ノード情報から実装プランのテキストを生成するヘルパー
