@@ -1,11 +1,14 @@
 {
   "compilerOptions": {
     "target": "es2020",
+    "module": "esnext",
+    "moduleResolution": "bundler",
     "lib": ["es2020"],
     "strict": true,
     "typeRoots": [
       "./node_modules/@types",
       "./node_modules/@figma"
-    ]
+    ],
+    "types": ["plugin-typings"]
   }
 }
