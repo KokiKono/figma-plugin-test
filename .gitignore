@@ -1,3 +1,6 @@
+# Claude Code (local overrides — machine-specific, not for sharing)
+.claude/settings.local.json
+
 # Node
 *.log
 *.log.*
