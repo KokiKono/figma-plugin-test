@@ -258,6 +258,18 @@
     />
   </div>
 
+  <!-- ブランチ入力 -->
+  <div class="cwd-section">
+    <label class="section-label" for="input-branch">ブランチ名</label>
+    <input
+      id="input-branch"
+      class="cwd-input"
+      type="text"
+      placeholder="feature/component-name（プラン生成時に自動入力）"
+      spellcheck="false"
+    />
+  </div>
+
   <!-- Plan 表示エリア -->
   <div class="plan-section">
     <div class="section-label">Implementation Plan</div>
@@ -311,6 +323,7 @@
     const elBtnClear    = document.getElementById('btn-clear');
     const elBtnStop     = document.getElementById('btn-stop');
     const elInputCwd    = document.getElementById('input-cwd');
+    const elInputBranch = document.getElementById('input-branch');
 
     // -----------------------------------------------------------------------
     // デバッグ用ログ（output-log に表示）
@@ -326,12 +339,16 @@
     dbg('UI script start');
 
     // -----------------------------------------------------------------------
-    // 作業ディレクトリ: figma.clientStorage (code.ts) で永続化
-    // 初期値は CWD_LOADED メッセージで受け取る
+    // 作業ディレクトリ / ブランチ: figma.clientStorage (code.ts) で永続化
+    // 初期値は CWD_LOADED / BRANCH_LOADED メッセージで受け取る
     // -----------------------------------------------------------------------
     elInputCwd.addEventListener('input', function () {
       elInputCwd.classList.remove('invalid');
       parent.postMessage({ pluginMessage: { type: 'SAVE_CWD', cwd: elInputCwd.value.trim() } }, '*');
+    });
+
+    elInputBranch.addEventListener('input', function () {
+      parent.postMessage({ pluginMessage: { type: 'SAVE_BRANCH', branch: elInputBranch.value.trim() } }, '*');
     });
 
     // -----------------------------------------------------------------------
@@ -407,10 +424,15 @@
         dbg('btn-generate ENABLED');
       }
 
-      // ② cwd の初期値を受信
+      // ② cwd / branch の初期値を受信
       if (msg.type === 'CWD_LOADED') {
         elInputCwd.value = msg.cwd || '';
         dbg('CWD_LOADED: ' + msg.cwd);
+      }
+
+      if (msg.type === 'BRANCH_LOADED') {
+        elInputBranch.value = msg.branch || '';
+        dbg('BRANCH_LOADED: ' + msg.branch);
       }
 
       // ③ プラン生成完了 → プランを表示して実装ボタンを有効化
@@ -421,6 +443,11 @@
           nodeName: msg.nodeName,
           nodeType: msg.nodeType,
         };
+        // ブランチ候補をセット（ユーザーが入力済みでも上書きして最新候補を提示）
+        if (msg.suggestedBranch) {
+          elInputBranch.value = msg.suggestedBranch;
+          parent.postMessage({ pluginMessage: { type: 'SAVE_BRANCH', branch: msg.suggestedBranch } }, '*');
+        }
 
         elPlanText.textContent = msg.plan;
         elPlanText.classList.remove('empty');
@@ -494,6 +521,7 @@
           nodeName: plan.nodeName,
           nodeType: plan.nodeType,
           cwd:      cwd,
+          branch:   elInputBranch.value.trim() || undefined,
         };
         // NestJS @SubscribeMessage は { event, data } 形式を期待する
         ws.send(JSON.stringify({ event: 'implement', data: req }));

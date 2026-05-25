@@ -18,6 +18,7 @@ type PlanGeneratedMessage = {
   nodeId: string;
   nodeName: string;
   nodeType: string;
+  suggestedBranch: string;
 };
 
 /** code.ts → UI */
@@ -26,10 +27,17 @@ type CwdLoadedMessage = {
   cwd: string;
 };
 
+/** code.ts → UI */
+type BranchLoadedMessage = {
+  type: 'BRANCH_LOADED';
+  branch: string;
+};
+
 /** UI → code.ts */
 type UiToPluginMessage =
   | { type: 'GENERATE_PLAN' }
   | { type: 'SAVE_CWD'; cwd: string }
+  | { type: 'SAVE_BRANCH'; branch: string }
   | { type: 'IMPLEMENT_DONE' }
   | { type: 'IMPLEMENT_ERROR'; error: string };
 
@@ -116,11 +124,26 @@ function notifySelection(): void {
 notifySelection();
 figma.on('selectionchange', notifySelection);
 
-// 保存済みの cwd を clientStorage から読んで UI へ送る
+// 保存済みの cwd / branch を clientStorage から読んで UI へ送る
 figma.clientStorage.getAsync('cwd').then((saved) => {
   const msg: CwdLoadedMessage = { type: 'CWD_LOADED', cwd: (saved as string) ?? '' };
   figma.ui.postMessage(msg);
 });
+figma.clientStorage.getAsync('branch').then((saved) => {
+  const msg: BranchLoadedMessage = { type: 'BRANCH_LOADED', branch: (saved as string) ?? '' };
+  figma.ui.postMessage(msg);
+});
+
+// ---------------------------------------------------------------------------
+// ノード名からブランチ名候補を生成（例: "WEB670 SP" → "feature/web670-sp"）
+// ---------------------------------------------------------------------------
+function suggestBranch(nodeName: string): string {
+  const slug = nodeName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return 'feature/' + slug;
+}
 
 // ---------------------------------------------------------------------------
 // UI からのメッセージを受信
@@ -139,10 +162,13 @@ figma.ui.onmessage = (raw: unknown) => {
       nodeId: selectedNode.id,
       nodeName: selectedNode.name,
       nodeType: selectedNode.type,
+      suggestedBranch: suggestBranch(selectedNode.name),
     };
     figma.ui.postMessage(reply);
   } else if (msg.type === 'SAVE_CWD') {
     figma.clientStorage.setAsync('cwd', msg.cwd);
+  } else if (msg.type === 'SAVE_BRANCH') {
+    figma.clientStorage.setAsync('branch', msg.branch);
   } else if (msg.type === 'IMPLEMENT_DONE') {
     figma.notify('✅ Implementation complete!');
   } else if (msg.type === 'IMPLEMENT_ERROR') {

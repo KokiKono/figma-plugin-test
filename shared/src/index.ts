@@ -19,6 +19,8 @@ export interface ImplementRequest {
   nodeType: string;
   /** claude CLI を実行するローカルディレクトリ（絶対パス） */
   cwd: string;
+  /** 作業ブランチ名（省略時はブランチ操作なし） */
+  branch?: string;
 }
 
 /** UI が「中断」ボタンを押したときにサーバーへ送るメッセージ */
@@ -77,6 +79,8 @@ export interface PlanGeneratedMessage {
   nodeId: string;
   nodeName: string;
   nodeType: string;
+  /** ノード名から自動生成したブランチ名候補 */
+  suggestedBranch: string;
 }
 
 // ---------------------------------------------------------------------------
