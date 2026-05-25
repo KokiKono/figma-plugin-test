@@ -22,6 +22,7 @@
     "allowedDomains": [
       "ws://localhost:38756",
       "http://localhost:3000"
-    ]
+    ],
+    "reasoning": "実装プランはローカルサーバーを通じてAIに考えさせます"
   }
 }
