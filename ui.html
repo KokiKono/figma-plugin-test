@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Figma → Local Implement</title>
+  <style>
+    :root {
+      --bg: #1e1e2e;
+      --surface: #2a2a3e;
+      --border: #3a3a5a;
+      --text: #cdd6f4;
+      --text-muted: #6c7086;
+      --accent: #89b4fa;
+      --green: #a6e3a1;
+      --red: #f38ba8;
+      --yellow: #f9e2af;
+      --radius: 6px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 13px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    .header {
+      padding: 12px 16px 8px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .node-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .node-type-badge {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+    .node-name {
+      font-weight: 600;
+      font-size: 14px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .placeholder-text {
+      color: var(--text-muted);
+      font-size: 12px;
+      padding: 4px 0;
+    }
+
+    /* ── Plan area ── */
+    .plan-section {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 16px 6px;
+      min-height: 0;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 6px;
+    }
+    .plan-text {
+      flex: 1;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+    }
+    .plan-text.empty {
+      color: var(--text-muted);
+      font-style: italic;
+      font-family: inherit;
+    }
+
+    /* ── Button ── */
+    .action-row {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .btn-implement {
+      width: 100%;
+      padding: 9px 16px;
+      border-radius: var(--radius);
+      border: none;
+      background: var(--accent);
+      color: #1e1e2e;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn-implement:hover:not(:disabled) { opacity: 0.88; }
+    .btn-implement:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    /* ── Output area ── */
+    .output-section {
+      height: 160px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 6px 16px 12px;
+      border-top: 1px solid var(--border);
+    }
+    .output-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .status-dot.connecting { background: var(--yellow); }
+    .status-dot.running    { background: var(--accent);  animation: pulse 1s infinite; }
+    .status-dot.done       { background: var(--green); }
+    .status-dot.error      { background: var(--red); }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+    .status-text {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-left: 6px;
+    }
+    .btn-clear {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    .btn-clear:hover { color: var(--text); }
+    .output-log {
+      flex: 1;
+      overflow-y: auto;
+      background: #12121c;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: #cdd6f4;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header: ノード情報 -->
+  <div class="header">
+    <div id="node-info" class="node-info" style="display:none">
+      <span id="node-type-badge" class="node-type-badge"></span>
+      <span id="node-name" class="node-name"></span>
+    </div>
+    <p id="placeholder" class="placeholder-text">Figma Dev Mode でノードを選択してください</p>
+  </div>
+
+  <!-- Plan 表示エリア -->
+  <div class="plan-section">
+    <div class="section-label">Implementation Plan</div>
+    <pre id="plan-text" class="plan-text empty">Inspect パネルでノードを選択すると\nここにプランが表示されます</pre>
+  </div>
+
+  <!-- 実装ボタン -->
+  <div class="action-row">
+    <button id="btn-implement" class="btn-implement" disabled>
+      🚀 この plan でローカル実装
+    </button>
+  </div>
+
+  <!-- Output ログ -->
+  <div class="output-section">
+    <div class="output-header">
+      <div style="display:flex;align-items:center">
+        <div id="status-dot" class="status-dot"></div>
+        <span id="status-text" class="status-text">待機中</span>
+      </div>
+      <button class="btn-clear" id="btn-clear">クリア</button>
+    </div>
+    <pre id="output-log" class="output-log"></pre>
+  </div>
+
+  <script>
+    // -----------------------------------------------------------------------
+    // 定数
+    // -----------------------------------------------------------------------
+    const WS_URL = 'ws://localhost:38756';
+
+    // -----------------------------------------------------------------------
+    // DOM 参照
+    // -----------------------------------------------------------------------
+    const elNodeInfo    = document.getElementById('node-info');
+    const elPlaceholder = document.getElementById('placeholder');
+    const elNodeType    = document.getElementById('node-type-badge');
+    const elNodeName    = document.getElementById('node-name');
+    const elPlanText    = document.getElementById('plan-text');
+    const elBtnImpl     = document.getElementById('btn-implement');
+    const elStatusDot   = document.getElementById('status-dot');
+    const elStatusText  = document.getElementById('status-text');
+    const elOutputLog   = document.getElementById('output-log');
+    const elBtnClear    = document.getElementById('btn-clear');
+
+    // -----------------------------------------------------------------------
+    // 状態
+    // -----------------------------------------------------------------------
+    /** @type {{ plan: string, nodeId: string, nodeName: string, nodeType: string } | null} */
+    let currentPlan = null;
+    /** @type {WebSocket | null} */
+    let ws = null;
+
+    // -----------------------------------------------------------------------
+    // ヘルパー
+    // -----------------------------------------------------------------------
+    function setStatus(state, text) {
+      elStatusDot.className = 'status-dot ' + state;
+      elStatusText.textContent = text;
+    }
+
+    function appendLog(text) {
+      elOutputLog.textContent += text;
+      elOutputLog.scrollTop = elOutputLog.scrollHeight;
+    }
+
+    function clearLog() {
+      elOutputLog.textContent = '';
+      setStatus('', '待機中');
+    }
+
+    // -----------------------------------------------------------------------
+    // code.ts からのメッセージを受信
+    // -----------------------------------------------------------------------
+    window.onmessage = function (event) {
+      const msg = event.data.pluginMessage;
+      if (!msg) return;
+
+      if (msg.type === 'PLAN_GENERATED') {
+        // ノード情報を更新
+        currentPlan = {
+          plan:     msg.plan,
+          nodeId:   msg.nodeId,
+          nodeName: msg.nodeName,
+          nodeType: msg.nodeType,
+        };
+
+        elNodeType.textContent = msg.nodeType;
+        elNodeName.textContent = msg.nodeName;
+        elNodeInfo.style.display    = 'flex';
+        elPlaceholder.style.display = 'none';
+
+        // プランを表示
+        elPlanText.textContent = msg.plan;
+        elPlanText.classList.remove('empty');
+
+        // ボタンを有効化
+        elBtnImpl.disabled = false;
+      }
+    };
+
+    // -----------------------------------------------------------------------
+    // 「実装する」ボタン
+    // -----------------------------------------------------------------------
+    elBtnImpl.addEventListener('click', function () {
+      if (!currentPlan) return;
+      connectAndImplement(currentPlan);
+    });
+
+    elBtnClear.addEventListener('click', clearLog);
+
+    // -----------------------------------------------------------------------
+    // WebSocket 接続 → 実装リクエスト送信
+    // -----------------------------------------------------------------------
+    function connectAndImplement(plan) {
+      // 既存の接続を閉じる
+      if (ws && ws.readyState < 2) {
+        ws.close();
+      }
+
+      elBtnImpl.disabled = true;
+      clearLog();
+      setStatus('connecting', 'サーバーに接続中...');
+
+      ws = new WebSocket(WS_URL);
+
+      ws.addEventListener('open', function () {
+        setStatus('running', '実行中...');
+        appendLog('[connected] WebSocket 接続確立\n');
+
+        /** @type {import('@figma-plugin-test/shared').ImplementRequest} */
+        const req = {
+          type:     'implement',
+          plan:     plan.plan,
+          nodeId:   plan.nodeId,
+          nodeName: plan.nodeName,
+          nodeType: plan.nodeType,
+        };
+        ws.send(JSON.stringify(req));
+      });
+
+      ws.addEventListener('message', function (event) {
+        /** @type {import('@figma-plugin-test/shared').ServerMessage} */
+        const msg = JSON.parse(event.data);
+
+        if (msg.type === 'connected') {
+          // サーバー側 connected 確認（open で既に処理済みのため任意）
+        } else if (msg.type === 'output') {
+          appendLog(msg.chunk);
+        } else if (msg.type === 'done') {
+          const ok = msg.exitCode === 0;
+          setStatus(ok ? 'done' : 'error', ok ? `完了 (exit ${msg.exitCode})` : `失敗 (exit ${msg.exitCode})`);
+          elBtnImpl.disabled = false;
+          ws.close();
+
+          // code.ts へ通知
+          parent.postMessage(
+            { pluginMessage: ok ? { type: 'IMPLEMENT_DONE' } : { type: 'IMPLEMENT_ERROR', error: `exit ${msg.exitCode}` } },
+            '*'
+          );
+        } else if (msg.type === 'error') {
+          setStatus('error', 'エラー');
+          appendLog('\n[error] ' + msg.message + '\n');
+          elBtnImpl.disabled = false;
+          ws.close();
+
+          parent.postMessage(
+            { pluginMessage: { type: 'IMPLEMENT_ERROR', error: msg.message } },
+            '*'
+          );
+        }
+      });
+
+      ws.addEventListener('error', function () {
+        setStatus('error', '接続エラー');
+        appendLog('[error] WebSocket 接続に失敗しました。サーバーが起動しているか確認してください。\n  → npm run server:dev\n');
+        elBtnImpl.disabled = false;
+        parent.postMessage(
+          { pluginMessage: { type: 'IMPLEMENT_ERROR', error: 'WebSocket connection failed' } },
+          '*'
+        );
+      });
+
+      ws.addEventListener('close', function (event) {
+        if (elStatusDot.classList.contains('running')) {
+          setStatus('error', '切断');
+          appendLog('[closed] 予期せず切断されました (code=' + event.code + ')\n');
+          elBtnImpl.disabled = false;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

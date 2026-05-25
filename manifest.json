@@ -20,7 +20,8 @@
   ],
   "networkAccess": {
     "allowedDomains": [
-      "none"
+      "ws://localhost:38756",
+      "http://localhost:3000"
     ]
   }
 }
