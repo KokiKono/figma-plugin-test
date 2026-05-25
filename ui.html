@@ -355,10 +355,12 @@
 
     // -----------------------------------------------------------------------
     // code.ts からのメッセージを受信
+    // window.onmessage はFigmaランタイムに上書きされる場合があるため
+    // addEventListener を使う
     // -----------------------------------------------------------------------
-    window.onmessage = function (event) {
+    window.addEventListener('message', function (event) {
       const raw = event.data;
-      dbg('window.onmessage fired — event.data=' + JSON.stringify(raw).slice(0, 120));
+      dbg('addEventListener message fired — event.data=' + JSON.stringify(raw).slice(0, 120));
 
       const msg = raw.pluginMessage;
       if (!msg) {
@@ -409,7 +411,7 @@
         elBtnGenerate.disabled = false;
         elBtnImpl.disabled = false;
       }
-    };
+    });
 
     // -----------------------------------------------------------------------
     // 「プランを生成」ボタン
