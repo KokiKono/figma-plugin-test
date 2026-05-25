@@ -1,6 +1,21 @@
 // ---------------------------------------------------------------------------
+// FigmaToCode — HTML/CSS 生成ライブラリ
+//
+//   Import paths use virtual package names ("figmatocode/*") to decouple
+//   TypeScript type-checking from the actual source in third_party/:
+//
+//     TypeScript  →  src/ftc/*.d.ts  (clean typed declarations, no errors)
+//     esbuild     →  third_party/FigmaToCode/**  (via alias in esbuild.plugin.mjs)
+//
+//   "types" is the FigmaToCode internal workspace package; esbuild resolves it
+//   via the `alias` option in esbuild.plugin.mjs.
+// ---------------------------------------------------------------------------
+import { nodesToJSON } from 'figmatocode/nodesToJSON';
+import { htmlMain } from 'figmatocode/htmlMain';
+import type { PluginSettings } from 'types';
+
+// ---------------------------------------------------------------------------
 // 型定義（shared/src/index.ts と同期を保つこと）
-// module: "none" のためファイルをスクリプトとして保つために import type は使わない
 // ---------------------------------------------------------------------------
 
 /** code.ts → UI */
@@ -42,6 +57,35 @@ type UiToPluginMessage =
   | { type: 'SAVE_BRANCH'; branch: string }
   | { type: 'IMPLEMENT_DONE' }
   | { type: 'IMPLEMENT_ERROR'; error: string };
+
+// ---------------------------------------------------------------------------
+// FigmaToCode 設定（HTML モードで HTML + CSS を生成）
+//   embedImages / embedVectors を false にすることで Figma への追加 API 呼び出しを省略。
+// ---------------------------------------------------------------------------
+const FTC_SETTINGS: PluginSettings = {
+  framework: 'HTML',
+  htmlGenerationMode: 'html',
+  showLayerNames: true,
+  embedImages: false,
+  embedVectors: false,
+  useColorVariables: false,
+  // Tailwind（HTML モードでは未使用だが interface が要求するため設定）
+  tailwindGenerationMode: 'html',
+  roundTailwindValues: false,
+  roundTailwindColors: false,
+  baseFontSize: 16,
+  useTailwind4: false,
+  thresholdPercent: 0,
+  baseFontFamily: '',
+  fontFamilyCustomConfig: {},
+  // Flutter / SwiftUI / Compose（HTML モードでは未使用）
+  flutterGenerationMode: 'stateless',
+  swiftUIGenerationMode: 'struct',
+  composeGenerationMode: 'composable',
+  // その他
+  useOldPluginVersion2025: false,
+  responsiveRoot: false,
+};
 
 // ---------------------------------------------------------------------------
 // inspect capability では width/height/title を指定すると "Cannot show UI"
@@ -106,9 +150,30 @@ function summarizeChildren(node: SceneNode, depth: number, indent: string): stri
 }
 
 // ---------------------------------------------------------------------------
-// ノード情報から実装プランのテキストを生成するヘルパー
+// FigmaToCode で HTML/CSS を生成して返す
+//   nodesToJSON → Figma REST V1 JSON に変換 → htmlMain → HTML + CSS 文字列
+//   失敗時は空文字列を返してフォールバック。
 // ---------------------------------------------------------------------------
-function buildPlan(node: SceneNode, fileKey: string): string {
+async function generateHtmlFromNode(node: SceneNode): Promise<{ html: string; css: string }> {
+  try {
+    // nodesToJSON は Figma の exportAsync(JSON_REST_V1) を呼び出す
+    const converted = await nodesToJSON([node], FTC_SETTINGS);
+    // htmlMain は内部的に alt-nodes として処理するため SceneNode[] にキャスト
+    const result = await htmlMain(converted as unknown as SceneNode[], FTC_SETTINGS);
+    return {
+      html: result.html?.trim() ?? '',
+      css: result.css?.trim() ?? '',
+    };
+  } catch (err) {
+    console.error('[FigmaToCode] HTML generation failed:', err);
+    return { html: '', css: '' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ノード情報から実装プランのテキストを生成するヘルパー（async に変更）
+// ---------------------------------------------------------------------------
+async function buildPlan(node: SceneNode, fileKey: string): Promise<string> {
   const lines: string[] = [
     `# Implementation Plan`,
     ``,
@@ -186,6 +251,31 @@ function buildPlan(node: SceneNode, fileKey: string): string {
     lines.push(...summarizeChildren(node, 2, ''));
   }
 
+  // ── FigmaToCode による HTML/CSS 生成 ─────────────────────────────────────
+  //   Claude へ渡すプロンプトに具体的な HTML 構造と CSS スタイルを含めることで
+  //   より正確なコード実装を促す。
+  const { html, css } = await generateHtmlFromNode(node);
+  if (html) {
+    lines.push(
+      ``,
+      `## Generated HTML (FigmaToCode)`,
+      `The following HTML was auto-generated from the Figma node.`,
+      `Use it as a structural reference when implementing the component.`,
+      `\`\`\`html`,
+      html,
+      `\`\`\``,
+    );
+  }
+  if (css) {
+    lines.push(
+      ``,
+      `## Generated CSS (FigmaToCode)`,
+      `\`\`\`css`,
+      css,
+      `\`\`\``,
+    );
+  }
+
   // ── Figma MCP 指示 ────────────────────────────────────────────────────────
   lines.push(
     ``,
@@ -254,14 +344,15 @@ function suggestBranch(nodeName: string): string {
 // ---------------------------------------------------------------------------
 // UI からのメッセージを受信
 // ---------------------------------------------------------------------------
-figma.ui.onmessage = (raw: unknown) => {
+figma.ui.onmessage = async (raw: unknown) => {
   const msg = raw as UiToPluginMessage;
   console.log('[code.ts] onmessage: type=' + msg.type);
 
   if (msg.type === 'GENERATE_PLAN') {
     if (!selectedNode) return;
     const fileKey = figma.fileKey ?? '';
-    const plan = buildPlan(selectedNode, fileKey);
+    // buildPlan は FigmaToCode の非同期 API を呼ぶため await する
+    const plan = await buildPlan(selectedNode, fileKey);
     const reply: PlanGeneratedMessage = {
       type: 'PLAN_GENERATED',
       plan,
