@@ -3,11 +3,18 @@
   "version": "1.0.0",
   "description": "Your Figma Plugin",
   "main": "code.js",
+  "workspaces": [
+    "shared",
+    "server"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "watch": "npm run build -- --watch"
+    "watch": "npm run build -- --watch",
+    "server:dev": "npm -w server run start:dev",
+    "server:build": "npm -w server run build",
+    "server:start": "npm -w server run start:prod"
   },
   "author": "",
   "license": "",

@@ -9,6 +9,13 @@
       "./node_modules/@types",
       "./node_modules/@figma"
     ],
-    "types": ["plugin-typings"]
-  }
+    "types": ["plugin-typings"],
+    "paths": {
+      "@figma-plugin-test/shared": ["./shared/src/index.ts"]
+    }
+  },
+  "exclude": [
+    "server",
+    "shared"
+  ]
 }
