@@ -21,6 +21,11 @@ export interface ImplementRequest {
   cwd: string;
 }
 
+/** UI が「中断」ボタンを押したときにサーバーへ送るメッセージ */
+export interface StopRequest {
+  type: 'stop';
+}
+
 // ---------------------------------------------------------------------------
 // Server → Plugin UI (WebSocket)
 // ---------------------------------------------------------------------------
@@ -35,6 +40,11 @@ export interface OutputMessage {
 export interface DoneMessage {
   type: 'done';
   exitCode: number;
+}
+
+/** 中断完了通知 */
+export interface StoppedMessage {
+  type: 'stopped';
 }
 
 /** エラー通知 */
@@ -53,6 +63,7 @@ export type ServerMessage =
   | ConnectedMessage
   | OutputMessage
   | DoneMessage
+  | StoppedMessage
   | ErrorMessage;
 
 // ---------------------------------------------------------------------------

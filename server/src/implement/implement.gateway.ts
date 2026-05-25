@@ -61,6 +61,21 @@ export class ImplementGateway
     await this.implementService.run(data, (msg: ServerMessage) => {
       this.safeSend(client, msg);
     });
+
+    // run() が中断で終わった場合（exitCode < 0）は stopped を送信済み
+    // → implement.service.ts 側で exitCode を見て分岐させる
+  }
+
+  // -------------------------------------------------------------------------
+  // 'stop' メッセージハンドラ
+  // -------------------------------------------------------------------------
+  @SubscribeMessage('stop')
+  handleStop(@ConnectedSocket() client: WebSocket): void {
+    this.logger.log('Stop requested by client');
+    this.implementService.abort();
+    // プロセスが close されたら implement の run() が終了し
+    // exitCode < 0 → stopped メッセージを送る
+    this.safeSend(client, { type: 'stopped' });
   }
 
   // -------------------------------------------------------------------------

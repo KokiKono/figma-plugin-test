@@ -19,6 +19,9 @@ const CLAUDE_LOG_FILE = path.join(os.tmpdir(), 'claude-figma-output.log');
 export class ExecutorService {
   private readonly logger = new Logger(ExecutorService.name);
 
+  /** 実行中の claude プロセス（中断用） */
+  private currentProc: ReturnType<typeof spawn> | null = null;
+
   /**
    * `claude` CLI を子プロセスとして起動し、
    * stdout / stderr のチャンクを onChunk コールバックで逐次通知する。
@@ -51,7 +54,7 @@ export class ExecutorService {
       this.openTerminalWindow(CLAUDE_LOG_FILE);
 
       // ── claude を起動 ─────────────────────────────────────────────────
-      const proc = spawn(
+      const proc = this.currentProc = spawn(
         claudePath,
         [
           '--print',        // 非対話モード（--print / -p）
@@ -79,26 +82,43 @@ export class ExecutorService {
         logStream.write(`[stderr] ${text}`);
       });
 
-      proc.on('close', (code) => {
-        const exitCode = code ?? 0;
+      proc.on('close', (code, signal) => {
+        this.currentProc = null;
+        const exitCode = code ?? (signal ? -1 : 0);
         const footer = [
           '',
           '═'.repeat(60),
-          ` exit code: ${exitCode}`,
+          signal ? ` stopped by signal: ${signal}` : ` exit code: ${exitCode}`,
           '═'.repeat(60),
         ].join('\n');
         logStream.write(footer);
         logStream.end();
-        this.logger.log(`claude exited with code ${exitCode}`);
+        this.logger.log(signal ? `claude stopped (${signal})` : `claude exited with code ${exitCode}`);
         resolve(exitCode);
       });
 
       proc.on('error', (err) => {
+        this.currentProc = null;
         this.logger.error(`Failed to start claude: ${err.message}`);
         logStream.end();
         reject(err);
       });
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public helpers
+  // ---------------------------------------------------------------------------
+
+  /** 実行中の claude プロセスを SIGTERM で中断する */
+  abort(): void {
+    if (this.currentProc) {
+      this.logger.log('Aborting claude process...');
+      this.currentProc.kill('SIGTERM');
+      // currentProc は close イベント内で null にリセット
+    } else {
+      this.logger.warn('abort() called but no process is running');
+    }
   }
 
   // ---------------------------------------------------------------------------

@@ -208,6 +208,17 @@
       padding: 2px 4px;
     }
     .btn-clear:hover { color: var(--text); }
+    .btn-stop {
+      background: none;
+      border: 1px solid var(--red);
+      color: var(--red);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 10px;
+      border-radius: 3px;
+    }
+    .btn-stop:hover { background: rgba(243,139,168,0.12); }
     .output-log {
       flex: 1;
       overflow-y: auto;
@@ -270,7 +281,10 @@
         <div id="status-dot" class="status-dot"></div>
         <span id="status-text" class="status-text">待機中</span>
       </div>
-      <button class="btn-clear" id="btn-clear">クリア</button>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button class="btn-stop" id="btn-stop" style="display:none">⏹ 中断</button>
+        <button class="btn-clear" id="btn-clear">クリア</button>
+      </div>
     </div>
     <pre id="output-log" class="output-log"></pre>
   </div>
@@ -295,6 +309,7 @@
     const elStatusText  = document.getElementById('status-text');
     const elOutputLog   = document.getElementById('output-log');
     const elBtnClear    = document.getElementById('btn-clear');
+    const elBtnStop     = document.getElementById('btn-stop');
     const elInputCwd    = document.getElementById('input-cwd');
 
     // -----------------------------------------------------------------------
@@ -335,6 +350,7 @@
     function setStatus(state, text) {
       elStatusDot.className = 'status-dot ' + state;
       elStatusText.textContent = text;
+      elBtnStop.style.display = (state === 'running') ? '' : 'none';
     }
 
     function appendLog(text) {
@@ -443,6 +459,14 @@
 
     elBtnClear.addEventListener('click', clearLog);
 
+    elBtnStop.addEventListener('click', function () {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ event: 'stop', data: {} }));
+        elBtnStop.style.display = 'none';
+        setStatus('connecting', '中断中...');
+      }
+    });
+
     // -----------------------------------------------------------------------
     // WebSocket 接続 → 実装リクエスト送信
     // -----------------------------------------------------------------------
@@ -483,6 +507,11 @@
           // サーバー側 connected 確認（open で既に処理済みのため任意）
         } else if (msg.type === 'output') {
           appendLog(msg.chunk);
+        } else if (msg.type === 'stopped') {
+          setStatus('error', '中断しました');
+          appendLog('\n[stopped] claude プロセスを中断しました\n');
+          elBtnImpl.disabled = false;
+          ws.close();
         } else if (msg.type === 'done') {
           const ok = msg.exitCode === 0;
           setStatus(ok ? 'done' : 'error', ok ? `完了 (exit ${msg.exitCode})` : `失敗 (exit ${msg.exitCode})`);
