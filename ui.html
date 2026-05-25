@@ -102,28 +102,38 @@
       font-family: inherit;
     }
 
-    /* ── Button ── */
+    /* ── Buttons ── */
     .action-row {
       padding: 10px 16px;
       border-top: 1px solid var(--border);
       flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
-    .btn-implement {
+    .btn {
       width: 100%;
       padding: 9px 16px;
       border-radius: var(--radius);
       border: none;
-      background: var(--accent);
-      color: #1e1e2e;
       font-weight: 700;
       font-size: 13px;
       cursor: pointer;
       transition: opacity 0.15s;
     }
-    .btn-implement:hover:not(:disabled) { opacity: 0.88; }
-    .btn-implement:disabled {
+    .btn:hover:not(:disabled) { opacity: 0.88; }
+    .btn:disabled {
       opacity: 0.35;
       cursor: not-allowed;
+    }
+    .btn-generate {
+      background: var(--surface);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+    .btn-implement {
+      background: var(--accent);
+      color: #1e1e2e;
     }
 
     /* ── Output area ── */
@@ -200,12 +210,15 @@
   <!-- Plan 表示エリア -->
   <div class="plan-section">
     <div class="section-label">Implementation Plan</div>
-    <pre id="plan-text" class="plan-text empty">Inspect パネルでノードを選択すると\nここにプランが表示されます</pre>
+    <pre id="plan-text" class="plan-text empty">ノードを選択して「プランを生成」を押してください</pre>
   </div>
 
-  <!-- 実装ボタン -->
+  <!-- ボタン群 -->
   <div class="action-row">
-    <button id="btn-implement" class="btn-implement" disabled>
+    <button id="btn-generate" class="btn btn-generate" disabled>
+      📋 プランを生成
+    </button>
+    <button id="btn-implement" class="btn btn-implement" disabled>
       🚀 この plan でローカル実装
     </button>
   </div>
@@ -236,6 +249,7 @@
     const elNodeType    = document.getElementById('node-type-badge');
     const elNodeName    = document.getElementById('node-name');
     const elPlanText    = document.getElementById('plan-text');
+    const elBtnGenerate = document.getElementById('btn-generate');
     const elBtnImpl     = document.getElementById('btn-implement');
     const elStatusDot   = document.getElementById('status-dot');
     const elStatusText  = document.getElementById('status-text');
@@ -247,6 +261,8 @@
     // -----------------------------------------------------------------------
     /** @type {{ plan: string, nodeId: string, nodeName: string, nodeType: string } | null} */
     let currentPlan = null;
+    /** 現在選択中のノード情報（プラン生成前） */
+    let selectedNodeInfo = null;
     /** @type {WebSocket | null} */
     let ws = null;
 
@@ -275,8 +291,32 @@
       const msg = event.data.pluginMessage;
       if (!msg) return;
 
+      // ① ノード選択通知 → ノード情報を表示してプラン生成ボタンを有効化
+      if (msg.type === 'NODE_SELECTED') {
+        currentPlan = null;
+        elBtnImpl.disabled = true;
+        elPlanText.textContent = 'ノードを選択して「プランを生成」を押してください';
+        elPlanText.classList.add('empty');
+
+        if (!msg.nodeId) {
+          // 選択解除
+          elNodeInfo.style.display    = 'none';
+          elPlaceholder.style.display = '';
+          elBtnGenerate.disabled = true;
+          selectedNodeInfo = null;
+          return;
+        }
+
+        selectedNodeInfo = { nodeId: msg.nodeId, nodeName: msg.nodeName, nodeType: msg.nodeType };
+        elNodeType.textContent = msg.nodeType;
+        elNodeName.textContent = msg.nodeName;
+        elNodeInfo.style.display    = 'flex';
+        elPlaceholder.style.display = 'none';
+        elBtnGenerate.disabled = false;
+      }
+
+      // ② プラン生成完了 → プランを表示して実装ボタンを有効化
       if (msg.type === 'PLAN_GENERATED') {
-        // ノード情報を更新
         currentPlan = {
           plan:     msg.plan,
           nodeId:   msg.nodeId,
@@ -284,19 +324,25 @@
           nodeType: msg.nodeType,
         };
 
-        elNodeType.textContent = msg.nodeType;
-        elNodeName.textContent = msg.nodeName;
-        elNodeInfo.style.display    = 'flex';
-        elPlaceholder.style.display = 'none';
-
-        // プランを表示
         elPlanText.textContent = msg.plan;
         elPlanText.classList.remove('empty');
-
-        // ボタンを有効化
+        elBtnGenerate.disabled = false;
         elBtnImpl.disabled = false;
       }
     };
+
+    // -----------------------------------------------------------------------
+    // 「プランを生成」ボタン
+    // -----------------------------------------------------------------------
+    elBtnGenerate.addEventListener('click', function () {
+      if (!selectedNodeInfo) return;
+      elBtnGenerate.disabled = true;
+      elBtnImpl.disabled = true;
+      elPlanText.textContent = '生成中...';
+      elPlanText.classList.add('empty');
+      // code.ts にプラン生成を依頼
+      parent.postMessage({ pluginMessage: { type: 'GENERATE_PLAN' } }, '*');
+    });
 
     // -----------------------------------------------------------------------
     // 「実装する」ボタン

@@ -2,6 +2,16 @@
 // 型定義（shared/src/index.ts と同期を保つこと）
 // module: "none" のためファイルをスクリプトとして保つために import type は使わない
 // ---------------------------------------------------------------------------
+
+/** code.ts → UI */
+type NodeSelectedMessage = {
+  type: 'NODE_SELECTED';
+  nodeId: string;
+  nodeName: string;
+  nodeType: string;
+};
+
+/** code.ts → UI */
 type PlanGeneratedMessage = {
   type: 'PLAN_GENERATED';
   plan: string;
@@ -10,7 +20,9 @@ type PlanGeneratedMessage = {
   nodeType: string;
 };
 
+/** UI → code.ts */
 type UiToPluginMessage =
+  | { type: 'GENERATE_PLAN' }
   | { type: 'IMPLEMENT_DONE' }
   | { type: 'IMPLEMENT_ERROR'; error: string };
 
@@ -19,6 +31,11 @@ type UiToPluginMessage =
 // になるため、オプションなしで showUI を呼ぶ
 // ---------------------------------------------------------------------------
 figma.showUI(__html__);
+
+// ---------------------------------------------------------------------------
+// 現在選択中のノードを保持
+// ---------------------------------------------------------------------------
+let selectedNode: SceneNode | null = null;
 
 // ---------------------------------------------------------------------------
 // ノード情報から実装プランのテキストを生成するヘルパー
@@ -65,39 +82,49 @@ function buildPlan(node: SceneNode): string {
 }
 
 // ---------------------------------------------------------------------------
-// 選択変更イベント: ノード選択のたびにプランを生成して UI へ送信
-// (inspect capability では figma.codegen API は使えないため selectionchange を使用)
+// 選択変更: ノード情報だけ UI へ送り、プラン生成はボタン押下まで待つ
 // ---------------------------------------------------------------------------
-function sendPlanForSelection(): void {
+function notifySelection(): void {
   const selection = figma.currentPage.selection;
-  if (selection.length === 0) return;
+  selectedNode = selection.length > 0 ? selection[0] : null;
 
-  const node = selection[0];
-  const plan = buildPlan(node);
+  if (!selectedNode) {
+    figma.ui.postMessage({ type: 'NODE_SELECTED', nodeId: '', nodeName: '', nodeType: '' } as NodeSelectedMessage);
+    return;
+  }
 
-  const msg: PlanGeneratedMessage = {
-    type: 'PLAN_GENERATED',
-    plan,
-    nodeId: node.id,
-    nodeName: node.name,
-    nodeType: node.type,
+  const msg: NodeSelectedMessage = {
+    type: 'NODE_SELECTED',
+    nodeId: selectedNode.id,
+    nodeName: selectedNode.name,
+    nodeType: selectedNode.type,
   };
   figma.ui.postMessage(msg);
 }
 
-// 起動時に現在の選択状態を送信（パネルを開いたとき用）
-sendPlanForSelection();
-
-// 以降の選択変更を監視
-figma.on('selectionchange', sendPlanForSelection);
+// 起動時 & 選択変更時に通知
+notifySelection();
+figma.on('selectionchange', notifySelection);
 
 // ---------------------------------------------------------------------------
-// UI からのメッセージを受信 → Figma 通知に変換
+// UI からのメッセージを受信
 // ---------------------------------------------------------------------------
 figma.ui.onmessage = (raw: unknown) => {
   const msg = raw as UiToPluginMessage;
 
-  if (msg.type === 'IMPLEMENT_DONE') {
+  if (msg.type === 'GENERATE_PLAN') {
+    // UI の「プランを生成」ボタンが押された
+    if (!selectedNode) return;
+    const plan = buildPlan(selectedNode);
+    const reply: PlanGeneratedMessage = {
+      type: 'PLAN_GENERATED',
+      plan,
+      nodeId: selectedNode.id,
+      nodeName: selectedNode.name,
+      nodeType: selectedNode.type,
+    };
+    figma.ui.postMessage(reply);
+  } else if (msg.type === 'IMPLEMENT_DONE') {
     figma.notify('✅ Implementation complete!');
   } else if (msg.type === 'IMPLEMENT_ERROR') {
     figma.notify(`❌ Error: ${msg.error}`, { error: true });
