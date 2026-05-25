@@ -241,6 +241,22 @@
       word-break: break-all;
       color: #cdd6f4;
     }
+    /* デバッグ行はデフォルト非表示。.show-debug クラスで表示 */
+    .dbg-line { display: none; color: var(--text-muted); }
+    .output-log.show-debug .dbg-line { display: inline; }
+    .btn-dbg {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 3px;
+      letter-spacing: 0.3px;
+    }
+    .btn-dbg:hover { color: var(--text); border-color: var(--text-muted); }
+    .btn-dbg.active { color: var(--yellow); border-color: var(--yellow); }
 
     /* ── Claude stdin 入力エリア ── */
     .stdin-section {
@@ -352,6 +368,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:6px">
         <button class="btn-stop" id="btn-stop" style="display:none">⏹ 中断</button>
+        <button class="btn-dbg" id="btn-dbg">DBG</button>
         <button class="btn-clear" id="btn-clear">クリア</button>
       </div>
     </div>
@@ -395,6 +412,7 @@
     const elOutputLog   = document.getElementById('output-log');
     const elBtnClear      = document.getElementById('btn-clear');
     const elBtnStop       = document.getElementById('btn-stop');
+    const elBtnDbg        = document.getElementById('btn-dbg');
     const elInputCwd      = document.getElementById('input-cwd');
     const elInputBranch   = document.getElementById('input-branch');
     const elStdinSection  = document.getElementById('stdin-section');
@@ -402,13 +420,16 @@
     const elBtnStdinSend  = document.getElementById('btn-stdin-send');
 
     // -----------------------------------------------------------------------
-    // デバッグ用ログ（output-log に表示）
+    // デバッグ用ログ（output-log に span.dbg-line として追加）
+    // DBG ボタンで表示/非表示を切り替え可能。デフォルトは非表示。
     // -----------------------------------------------------------------------
     function dbg(msg) {
       const ts = new Date().toISOString().slice(11, 23);
-      const line = '[DBG ' + ts + '] ' + msg + '\n';
-      console.log(line);
-      elOutputLog.textContent += line;
+      console.log('[DBG ' + ts + '] ' + msg);
+      const span = document.createElement('span');
+      span.className = 'dbg-line';
+      span.textContent = '[DBG ' + ts + '] ' + msg + '\n';
+      elOutputLog.appendChild(span);
       elOutputLog.scrollTop = elOutputLog.scrollHeight;
     }
 
@@ -456,12 +477,13 @@
     }
 
     function appendLog(text) {
-      elOutputLog.textContent += text;
+      // textContent は子要素を消すため、テキストノードとして追加
+      elOutputLog.appendChild(document.createTextNode(text));
       elOutputLog.scrollTop = elOutputLog.scrollHeight;
     }
 
     function clearLog() {
-      elOutputLog.textContent = '';
+      elOutputLog.innerHTML = '';
       setStatus('', '待機中');
     }
 
@@ -575,6 +597,12 @@
     });
 
     elBtnClear.addEventListener('click', clearLog);
+
+    // DBG トグル
+    elBtnDbg.addEventListener('click', function () {
+      const on = elOutputLog.classList.toggle('show-debug');
+      elBtnDbg.classList.toggle('active', on);
+    });
 
     // -----------------------------------------------------------------------
     // Claude stdin 入力の送信
