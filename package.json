@@ -9,21 +9,27 @@
   ],
   "scripts": {
     "dev": "concurrently -n plugin,server -c cyan,green \"npm run watch\" \"npm run server:dev\"",
-    "build": "tsc -p tsconfig.json",
+    "build": "node esbuild.plugin.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "watch": "npm run build -- --watch",
+    "watch": "node esbuild.plugin.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "server:dev": "npm -w server run start:dev",
     "server:build": "npm -w server run build",
     "server:start": "npm -w server run start:prod"
   },
   "author": "",
   "license": "",
+  "dependencies": {
+    "html-entities": "^2.6.0",
+    "js-base64": "^3.7.8"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@figma/eslint-plugin-figma-plugins": "*",
     "@figma/plugin-typings": "*",
     "concurrently": "^9.2.1",
+    "esbuild": "^0.24.0",
     "eslint": "^10.4.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.57.1"

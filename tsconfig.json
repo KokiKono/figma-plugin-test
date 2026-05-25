@@ -1,18 +1,27 @@
 {
   "compilerOptions": {
-    "target": "es6",
-    "module": "none",
+    "target": "es2017",
+    "module": "esnext",
+    "moduleResolution": "bundler",
     "ignoreDeprecations": "6.0",
     "lib": ["es2020"],
     "strict": true,
+    "noEmit": true,
     "typeRoots": [
       "./node_modules/@types",
       "./node_modules/@figma"
     ],
-    "types": ["plugin-typings"]
+    "types": ["plugin-typings"],
+    "baseUrl": ".",
+    "paths": {
+      "types": ["./third_party/FigmaToCode/packages/types/src/index.ts"],
+      "figmatocode/nodesToJSON": ["./src/ftc/nodesToJSON.d.ts"],
+      "figmatocode/htmlMain": ["./src/ftc/htmlMain.d.ts"]
+    }
   },
   "exclude": [
     "server",
-    "shared"
+    "shared",
+    "third_party"
   ]
 }
