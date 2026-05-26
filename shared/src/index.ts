@@ -6,6 +6,9 @@
 // 共通型
 // ---------------------------------------------------------------------------
 
+/** git の作業モード */
+export type GitMode = 'checkout' | 'worktree';
+
 /** Figma からエクスポートした画像ファイル */
 export interface FigmaImage {
   /** Figma ノード ID */
@@ -41,6 +44,8 @@ export interface ImplementRequest {
   fileKey?: string;
   /** Figma からエクスポートした画像データ（省略時はなし） */
   images?: FigmaImage[];
+  /** git の作業モード（省略時は 'checkout'）*/
+  gitMode?: GitMode;
 }
 
 /** UI が「中断」ボタンを押したときにサーバーへ送るメッセージ */

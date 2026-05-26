@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import type { ServerMessage } from '../types';
-import type { PlanState, StatusState } from '../types';
+import type { PlanState, Settings, StatusState } from '../types';
 import { useTimer } from './useTimer';
 
 const WS_URL = 'ws://localhost:38756';
@@ -13,7 +13,7 @@ export interface UseWebSocketReturn {
   timerDisplay: string;
   timerClassName: string;
   isRunning: boolean;
-  connectAndImplement: (plan: PlanState, cwd: string, branch: string) => void;
+  connectAndImplement: (plan: PlanState, cwd: string, branch: string, settings: Settings) => void;
   stopExecution: () => void;
   sendStdinInput: (text: string) => void;
   clearLogs: () => void;
@@ -59,7 +59,7 @@ export function useWebSocket(): UseWebSocketReturn {
   }, [setStatusFull, timer]);
 
   const connectAndImplement = useCallback(
-    (plan: PlanState, cwd: string, branch: string) => {
+    (plan: PlanState, cwd: string, branch: string, settings: Settings) => {
       // 既存接続を閉じる
       if (wsRef.current && wsRef.current.readyState < 2) {
         wsRef.current.close();
@@ -90,6 +90,7 @@ export function useWebSocket(): UseWebSocketReturn {
           branch: branch || undefined,
           fileKey: plan.fileKey || undefined,
           images,
+          gitMode: settings.gitMode,
         };
         // NestJS @SubscribeMessage は { event, data } 形式を期待する
         ws.send(JSON.stringify({ event: 'implement', data: req }));

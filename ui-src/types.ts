@@ -2,8 +2,11 @@
  * UI ローカル型定義 + shared 型の再エクスポート
  */
 
+import type { GitMode } from '@figma-plugin-test/shared';
+
 export type {
   FigmaImage,
+  GitMode,
   ImplementRequest,
   ServerMessage,
   PlanGeneratedMessage,
@@ -35,3 +38,13 @@ export type StatusState = '' | 'connecting' | 'running' | 'done' | 'error';
 
 /** ログビュー切り替え */
 export type ViewMode = 'claude' | 'dbg';
+
+/** プラグイン設定 */
+export interface Settings {
+  /** git の作業モード */
+  gitMode: GitMode;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  gitMode: 'checkout',
+};

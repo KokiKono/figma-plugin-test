@@ -43,7 +43,12 @@ export class ImplementService {
     let elapsedMs: number | undefined;
     try {
       ({ exitCode, elapsedMs } = await this.executor.execute(
-        { prompt, cwd: request.cwd || undefined, branch: request.branch || undefined },
+        {
+          prompt,
+          cwd: request.cwd || undefined,
+          branch: request.branch || undefined,
+          gitMode: request.gitMode || 'checkout',
+        },
         (chunk) => { send({ type: 'output', chunk }); },
         (chunk) => { send({ type: 'claude_log', chunk }); },
       ));

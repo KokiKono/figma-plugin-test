@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { ViewMode } from './types';
+import type { Settings, ViewMode } from './types';
+import { DEFAULT_SETTINGS } from './types';
 import { usePluginMessages } from './hooks/usePluginMessages';
 import { useWebSocket } from './hooks/useWebSocket';
 import { Header } from './components/Header';
+import { SettingsPanel } from './components/SettingsPanel';
 import { CwdInput } from './components/CwdInput';
 import { BranchInput } from './components/BranchInput';
 import { ImageList } from './components/ImageList';
@@ -10,6 +12,8 @@ import { PlanSection } from './components/PlanSection';
 import { ActionRow } from './components/ActionRow';
 import { OutputSection } from './components/OutputSection';
 import { StdinSection } from './components/StdinSection';
+
+const SETTINGS_STORAGE_KEY = 'figma-plugin-settings';
 
 const INITIAL_PLAN_TEXT = 'ノードを選択して「プランを生成」を押してください';
 
@@ -43,6 +47,14 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('claude');
   const [planText, setPlanText] = useState(INITIAL_PLAN_TEXT);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<Settings>(() => {
+    try {
+      const stored = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (stored) return { ...DEFAULT_SETTINGS, ...JSON.parse(stored) };
+    } catch { /* ignore */ }
+    return DEFAULT_SETTINGS;
+  });
 
   // ── currentPlan が届いたら planText を同期 ──────────────────────────
   useEffect(() => {
@@ -64,6 +76,14 @@ export default function App() {
   const canImplement = !!currentPlan && !isRunning;
   const planIsEmpty = !currentPlan && !isGenerating;
   const planIsEditable = !!currentPlan && !isGenerating;
+
+  // ── 設定変更時に localStorage へ保存 ──────────────────────────────────
+  const handleSettingsChange = useCallback((next: Settings) => {
+    setSettings(next);
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch { /* ignore */ }
+  }, []);
 
   // ── イベントハンドラ ──────────────────────────────────────────────────
 
@@ -96,13 +116,22 @@ export default function App() {
       { ...currentPlan, plan: planText },
       trimmedCwd,
       branch.trim(),
+      settings,
     );
-  }, [currentPlan, cwd, branch, planText, connectAndImplement]);
+  }, [currentPlan, cwd, branch, planText, settings, connectAndImplement]);
 
   // ── レンダリング ──────────────────────────────────────────────────────
   return (
     <>
-      <Header nodeInfo={selectedNodeInfo} />
+      <Header
+        nodeInfo={selectedNodeInfo}
+        settingsOpen={settingsOpen}
+        onSettingsToggle={() => setSettingsOpen(v => !v)}
+      />
+
+      {settingsOpen && (
+        <SettingsPanel settings={settings} onChange={handleSettingsChange} />
+      )}
 
       <CwdInput
         value={cwd}

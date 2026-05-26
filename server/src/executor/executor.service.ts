@@ -3,6 +3,7 @@ import { exec, spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import type { GitMode } from '@figma-plugin-test/shared';
 import { which } from './which';
 
 export interface ExecuteOptions {
@@ -10,6 +11,8 @@ export interface ExecuteOptions {
   cwd?: string;
   /** チェックアウトするブランチ名（省略時はブランチ操作なし）*/
   branch?: string;
+  /** git の作業モード（省略時は 'checkout'）*/
+  gitMode?: GitMode;
 }
 
 const CLAUDE_LOG_FILE = path.join(os.tmpdir(), 'claude-figma-output.log');
@@ -59,16 +62,29 @@ export class ExecutorService {
       this.lineBuffer = '';
       this.seenBlocks.clear();
 
-      // ── git checkout（Claude 起動前に直接実行）───────────────────────
-      const gitLog = opts.branch ? this.gitCheckout(opts.branch, cwd) : '';
+      // ── git 操作（Claude 起動前に直接実行）──────────────────────────
+      const gitMode = opts.gitMode ?? 'checkout';
+      let effectiveCwd = cwd;
+      let gitLog = '';
+
+      if (opts.branch) {
+        if (gitMode === 'worktree') {
+          const wt = this.gitWorktree(opts.branch, cwd);
+          effectiveCwd = wt.worktreePath;
+          gitLog = wt.log;
+        } else {
+          gitLog = this.gitCheckout(opts.branch, cwd);
+        }
+      }
 
       // ── ログファイルを今回の実行分でリセット ──────────────────────────
       const header =
         `${C.yellow}${'━'.repeat(60)}${C.reset}\n` +
         `${C.bold} Claude Execution${C.reset}\n` +
-        `${C.dim} cwd : ${cwd}${C.reset}\n` +
-        (opts.branch ? `${C.dim} branch: ${opts.branch}${C.reset}\n` : '') +
-        `${C.dim} time: ${new Date().toLocaleString('ja-JP')}${C.reset}\n` +
+        `${C.dim} cwd    : ${effectiveCwd}${C.reset}\n` +
+        (opts.branch ? `${C.dim} branch : ${opts.branch}${C.reset}\n` : '') +
+        `${C.dim} git    : ${gitMode}${C.reset}\n` +
+        `${C.dim} time   : ${new Date().toLocaleString('ja-JP')}${C.reset}\n` +
         `${C.yellow}${'━'.repeat(60)}${C.reset}\n` +
         gitLog +
         `\n`;
@@ -84,7 +100,7 @@ export class ExecutorService {
         claudePath,
         ['--print', opts.prompt, '--output-format', 'stream-json', '--verbose'],
         // stdin を pipe にして、UI からのユーザー入力を stdin へ書き込めるようにする
-        { cwd, env: { ...process.env }, stdio: ['pipe', 'pipe', 'pipe'] },
+        { cwd: effectiveCwd, env: { ...process.env }, stdio: ['pipe', 'pipe', 'pipe'] },
       );
 
       proc.stdout.on('data', (data: Buffer) => {
@@ -192,6 +208,61 @@ export class ExecutorService {
     const msg = `${C.red}✘ git checkout failed: ${errMsg}${C.reset}\n`;
     this.logger.error(`git checkout failed: ${errMsg}`);
     return msg;
+  }
+
+  /**
+   * 指定ブランチ用の git worktree を作成し、worktree のパスを返す。
+   * worktree パスは `<parent>/<basename>-wt-<sanitized-branch>` 。
+   * 既に存在する worktree は再利用する。
+   */
+  private gitWorktree(branch: string, cwd: string): { worktreePath: string; log: string } {
+    // ブランチ名をパスに使える文字列へ変換（/ → - など）
+    const safeBranch = branch.replace(/[^a-zA-Z0-9._-]/g, '-');
+    const worktreePath = path.join(
+      path.dirname(cwd),
+      `${path.basename(cwd)}-wt-${safeBranch}`,
+    );
+
+    this.logger.log(`git worktree (branch=${branch}, path=${worktreePath})`);
+
+    // worktree がすでに存在する場合は再利用
+    if (fs.existsSync(path.join(worktreePath, '.git'))) {
+      const msg =
+        `${C.yellow}⚠ worktree already exists, reusing: ${worktreePath}${C.reset}\n`;
+      this.logger.log(`worktree reused: ${worktreePath}`);
+      return { worktreePath, log: msg };
+    }
+
+    // 既存ブランチへの worktree 追加を試みる
+    const add = spawnSync('git', ['worktree', 'add', worktreePath, branch], {
+      cwd,
+      encoding: 'utf8',
+    });
+    if (add.status === 0) {
+      const msg =
+        `${C.green}✔ git worktree add ${worktreePath} ${branch}${C.reset}\n`;
+      this.logger.log(`git worktree add: ok`);
+      return { worktreePath, log: msg };
+    }
+
+    // ブランチが存在しなければ新規作成
+    const create = spawnSync(
+      'git', ['worktree', 'add', '-b', branch, worktreePath],
+      { cwd, encoding: 'utf8' },
+    );
+    if (create.status === 0) {
+      const msg =
+        `${C.green}✔ git worktree add -b ${branch} ${worktreePath}${C.reset}\n`;
+      this.logger.log(`git worktree add -b: ok`);
+      return { worktreePath, log: msg };
+    }
+
+    // 失敗時はオリジナルの cwd へフォールバック
+    const errMsg = (create.stderr ?? add.stderr ?? '').trim();
+    const msg =
+      `${C.red}✘ git worktree failed: ${errMsg}  → fallback to original cwd${C.reset}\n`;
+    this.logger.error(`git worktree failed: ${errMsg}`);
+    return { worktreePath: cwd, log: msg };
   }
 
   // ---------------------------------------------------------------------------
