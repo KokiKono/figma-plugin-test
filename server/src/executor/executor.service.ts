@@ -48,11 +48,12 @@ export class ExecutorService {
     onChunk: (chunk: string) => void,
     /** processChunk で整形した出力（ANSI 除去済み）のコールバック */
     onFormatted?: (text: string) => void,
-  ): Promise<number> {
+  ): Promise<{ exitCode: number; elapsedMs: number }> {
     return new Promise((resolve, reject) => {
       const claudePath = which('claude');
       const cwd = opts.cwd ?? process.cwd();
       this.logger.log(`Spawning: ${claudePath} (cwd=${cwd})`);
+      const startTime = Date.now();
 
       // バッファをリセット
       this.lineBuffer = '';
@@ -102,15 +103,17 @@ export class ExecutorService {
       proc.on('close', (code, signal) => {
         this.currentProc = null;
         const exitCode = code ?? (signal ? -1 : 0);
+        const elapsedMs = Date.now() - startTime;
+        const elapsedSec = (elapsedMs / 1000).toFixed(1);
         const footer = signal
-          ? `\n${C.red}${'━'.repeat(60)}\n stopped: ${signal}\n${'━'.repeat(60)}${C.reset}\n`
+          ? `\n${C.red}${'━'.repeat(60)}\n stopped: ${signal}\n elapsed: ${elapsedSec}s\n${'━'.repeat(60)}${C.reset}\n`
           : exitCode === 0
-            ? `\n${C.green}${'━'.repeat(60)}\n exit code: 0\n${'━'.repeat(60)}${C.reset}\n`
-            : `\n${C.red}${'━'.repeat(60)}\n exit code: ${exitCode}\n${'━'.repeat(60)}${C.reset}\n`;
+            ? `\n${C.green}${'━'.repeat(60)}\n exit code: 0\n elapsed: ${elapsedSec}s\n${'━'.repeat(60)}${C.reset}\n`
+            : `\n${C.red}${'━'.repeat(60)}\n exit code: ${exitCode}\n elapsed: ${elapsedSec}s\n${'━'.repeat(60)}${C.reset}\n`;
         logStream.write(footer);
         logStream.end();
-        this.logger.log(signal ? `claude stopped (${signal})` : `claude exited with code ${exitCode}`);
-        resolve(exitCode);
+        this.logger.log(signal ? `claude stopped (${signal})` : `claude exited with code ${exitCode} in ${elapsedSec}s`);
+        resolve({ exitCode, elapsedMs });
       });
 
       proc.on('error', (err) => {

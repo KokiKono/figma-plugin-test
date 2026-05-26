@@ -3,6 +3,22 @@
  */
 
 // ---------------------------------------------------------------------------
+// 共通型
+// ---------------------------------------------------------------------------
+
+/** Figma からエクスポートした画像ファイル */
+export interface FigmaImage {
+  /** Figma ノード ID */
+  nodeId: string;
+  /** Figma レイヤー名（HTML の data-layer 属性値と一致） */
+  nodeName: string;
+  /** 保存先ファイル名（例: "hero-image.png"） */
+  fileName: string;
+  /** Base64 エンコードされた PNG バイナリデータ */
+  data: string;
+}
+
+// ---------------------------------------------------------------------------
 // Plugin UI → Server (WebSocket)
 // ---------------------------------------------------------------------------
 
@@ -23,6 +39,8 @@ export interface ImplementRequest {
   branch?: string;
   /** Figma ファイルキー（MCP 参照用）*/
   fileKey?: string;
+  /** Figma からエクスポートした画像データ（省略時はなし） */
+  images?: FigmaImage[];
 }
 
 /** UI が「中断」ボタンを押したときにサーバーへ送るメッセージ */
@@ -50,6 +68,8 @@ export interface OutputMessage {
 export interface DoneMessage {
   type: 'done';
   exitCode: number;
+  /** claude プロセスの実行時間（ミリ秒） */
+  elapsedMs?: number;
 }
 
 /** 中断完了通知 */
@@ -104,6 +124,8 @@ export interface PlanGeneratedMessage {
   nodeType: string;
   /** ノード名から自動生成したブランチ名候補 */
   suggestedBranch: string;
+  /** Figma からエクスポートした画像データ */
+  images?: FigmaImage[];
 }
 
 // ---------------------------------------------------------------------------

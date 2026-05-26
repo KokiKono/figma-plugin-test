@@ -93,6 +93,62 @@
       border-color: var(--red);
     }
 
+    /* ── 画像エクスポート一覧 ── */
+    .image-list-section {
+      padding: 5px 16px 7px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .image-list-header {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      margin-bottom: 5px;
+    }
+    .image-count-badge {
+      background: rgba(166,227,161,0.15);
+      border: 1px solid rgba(166,227,161,0.4);
+      color: var(--green);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 10px;
+      margin-left: 6px;
+    }
+    .image-list {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+    .image-thumb {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    .image-thumb img {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      display: block;
+      background: var(--surface);
+    }
+    .image-thumb-label {
+      font-size: 9px;
+      color: var(--text-muted);
+      max-width: 54px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: center;
+    }
+
     /* ── Plan area ── */
     .plan-section {
       flex: 1;
@@ -258,6 +314,19 @@
     .btn-view:hover { color: var(--text); border-color: var(--text-muted); }
     .btn-view.active { color: var(--green); border-color: var(--green); }
 
+    /* ── タイマー ── */
+    .timer-text {
+      font-size: 11px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      color: var(--accent);
+      margin-left: 8px;
+      min-width: 40px;
+      letter-spacing: 0.5px;
+    }
+    .timer-text:empty { display: none; }
+    .timer-text.done  { color: var(--green); }
+    .timer-text.error { color: var(--red); }
+
     /* ── Claude stdin 入力エリア ── */
     .stdin-section {
       padding: 6px 16px 8px;
@@ -344,6 +413,15 @@
     />
   </div>
 
+  <!-- 画像エクスポート一覧（プラン生成後に表示） -->
+  <div class="image-list-section" id="image-list-section" style="display:none">
+    <div class="image-list-header">
+      <span class="section-label" style="margin-bottom:0">エクスポート済み画像</span>
+      <span class="image-count-badge" id="image-count-badge">0</span>
+    </div>
+    <div class="image-list" id="image-list"></div>
+  </div>
+
   <!-- Plan 表示エリア -->
   <div class="plan-section">
     <div class="section-label">Implementation Plan</div>
@@ -366,6 +444,7 @@
       <div style="display:flex;align-items:center">
         <div id="status-dot" class="status-dot"></div>
         <span id="status-text" class="status-text">待機中</span>
+        <span id="timer-text" class="timer-text"></span>
       </div>
       <div style="display:flex;align-items:center;gap:6px">
         <button class="btn-stop" id="btn-stop" style="display:none">⏹ 中断</button>
@@ -427,6 +506,11 @@
     const elClaudeLog     = document.getElementById('claude-log');
     // 生 JSON + デバッグ行（DBG ビュー）
     const elOutputLog     = document.getElementById('output-log');
+    const elTimerText     = document.getElementById('timer-text');
+    // 画像一覧
+    const elImageListSection = document.getElementById('image-list-section');
+    const elImageList        = document.getElementById('image-list');
+    const elImageCountBadge  = document.getElementById('image-count-badge');
 
     // -----------------------------------------------------------------------
     // デバッグ用ログ（output-log に span.dbg-line として追加）
@@ -460,7 +544,7 @@
     // -----------------------------------------------------------------------
     // 状態
     // -----------------------------------------------------------------------
-    /** @type {{ plan: string, nodeId: string, nodeName: string, nodeType: string, fileKey: string } | null} */
+    /** @type {{ plan: string, nodeId: string, nodeName: string, nodeType: string, fileKey: string, images?: Array } | null} */
     let currentPlan = null;
     /** 現在選択中のノード情報（プラン生成前） */
     let selectedNodeInfo = null;
@@ -469,9 +553,62 @@
     /** @type {WebSocket | null} */
     let ws = null;
 
+    /** タイマー用 */
+    let timerInterval = null;
+    let timerStartTime = null;
+
     // -----------------------------------------------------------------------
     // ヘルパー
     // -----------------------------------------------------------------------
+
+    /** 経過ミリ秒を "M:SS" 形式にフォーマット */
+    function formatElapsed(ms) {
+      const totalSec = Math.floor(ms / 1000);
+      const m = Math.floor(totalSec / 60);
+      const s = (totalSec % 60).toString().padStart(2, '0');
+      return m + ':' + s;
+    }
+
+    /** 経過ミリ秒を "M:SS.x" 形式にフォーマット（最終表示用） */
+    function formatElapsedFinal(ms) {
+      const totalSec = ms / 1000;
+      const m = Math.floor(totalSec / 60);
+      const s = (totalSec % 60).toFixed(1).padStart(4, '0');
+      return m + ':' + s;
+    }
+
+    function startTimer() {
+      timerStartTime = Date.now();
+      elTimerText.className = 'timer-text';
+      elTimerText.textContent = '0:00';
+      timerInterval = setInterval(function () {
+        elTimerText.textContent = formatElapsed(Date.now() - timerStartTime);
+      }, 1000);
+    }
+
+    function stopTimer(finalMs) {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      if (finalMs != null) {
+        elTimerText.textContent = formatElapsedFinal(finalMs);
+      } else if (timerStartTime != null) {
+        elTimerText.textContent = formatElapsedFinal(Date.now() - timerStartTime);
+      }
+      timerStartTime = null;
+    }
+
+    function clearTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      timerStartTime = null;
+      elTimerText.textContent = '';
+      elTimerText.className = 'timer-text';
+    }
+
     function setStatus(state, text) {
       elStatusDot.className = 'status-dot ' + state;
       elStatusText.textContent = text;
@@ -495,6 +632,45 @@
       elOutputLog.innerHTML = '';
       elClaudeLog.innerHTML = '';
       setStatus('', '待機中');
+      clearTimer();
+    }
+
+    // -----------------------------------------------------------------------
+    // 画像エクスポート一覧の表示
+    // -----------------------------------------------------------------------
+    /**
+     * @param {Array<{nodeId: string, nodeName: string, fileName: string, data: string}>} images
+     */
+    function renderImageList(images) {
+      elImageList.innerHTML = '';
+
+      if (!images || images.length === 0) {
+        elImageListSection.style.display = 'none';
+        return;
+      }
+
+      elImageCountBadge.textContent = images.length + '枚';
+      elImageListSection.style.display = '';
+
+      for (const img of images) {
+        const thumb = document.createElement('div');
+        thumb.className = 'image-thumb';
+        thumb.title = img.nodeName + '\n→ ' + img.fileName;
+
+        const imgEl = document.createElement('img');
+        imgEl.src = 'data:image/png;base64,' + img.data;
+        imgEl.alt = img.nodeName;
+
+        const label = document.createElement('div');
+        label.className = 'image-thumb-label';
+        label.textContent = img.fileName;
+
+        thumb.appendChild(imgEl);
+        thumb.appendChild(label);
+        elImageList.appendChild(thumb);
+      }
+
+      dbg('renderImageList: ' + images.length + ' images rendered');
     }
 
     // -----------------------------------------------------------------------
@@ -522,6 +698,7 @@
         elPlanText.value = 'ノードを選択して「プランを生成」を押してください';
         elPlanText.setAttribute('readonly', '');
         elPlanText.classList.add('empty');
+        renderImageList([]);  // 画像一覧をクリア
 
         if (!msg.nodeId) {
           // 選択解除
@@ -556,12 +733,15 @@
 
       // ③ プラン生成完了 → プランを表示して実装ボタンを有効化
       if (msg.type === 'PLAN_GENERATED') {
+        const imgCount = msg.images ? msg.images.length : 0;
+        dbg('PLAN_GENERATED received: images=' + imgCount);
         currentPlan = {
           plan:     msg.plan,
           nodeId:   msg.nodeId,
           nodeName: msg.nodeName,
           nodeType: msg.nodeType,
           fileKey:  msg.fileKey || currentFileKey,
+          images:   msg.images || [],
         };
         // ブランチ候補をセット（ユーザーが入力済みでも上書きして最新候補を提示）
         if (msg.suggestedBranch) {
@@ -574,6 +754,9 @@
         elPlanText.classList.remove('empty');
         elBtnGenerate.disabled = false;
         elBtnImpl.disabled = false;
+
+        // 画像一覧を表示
+        renderImageList(msg.images || []);
       }
     });
 
@@ -660,9 +843,14 @@
 
       ws.addEventListener('open', function () {
         setStatus('running', '実行中...');
+        startTimer();
         appendLog('[connected] WebSocket 接続確立\n');
         appendLog('[cwd] ' + cwd + '\n');
 
+        const images = (plan.images && plan.images.length > 0) ? plan.images : undefined;
+        if (images) {
+          dbg('Sending ' + images.length + ' images with request');
+        }
         const req = {
           type:     'implement',
           plan:     elPlanText.value,
@@ -672,6 +860,7 @@
           cwd:      cwd,
           branch:   elInputBranch.value.trim() || undefined,
           fileKey:  plan.fileKey || undefined,
+          images,
         };
         // NestJS @SubscribeMessage は { event, data } 形式を期待する
         ws.send(JSON.stringify({ event: 'implement', data: req }));
@@ -690,12 +879,16 @@
         } else if (msg.type === 'output') {
           appendLog(msg.chunk);
         } else if (msg.type === 'stopped') {
+          stopTimer();
+          elTimerText.classList.add('error');
           setStatus('error', '中断しました');
           appendLog('\n[stopped] claude プロセスを中断しました\n');
           elBtnImpl.disabled = false;
           ws.close();
         } else if (msg.type === 'done') {
           const ok = msg.exitCode === 0;
+          stopTimer(msg.elapsedMs);
+          elTimerText.classList.add(ok ? 'done' : 'error');
           setStatus(ok ? 'done' : 'error', ok ? `完了 (exit ${msg.exitCode})` : `失敗 (exit ${msg.exitCode})`);
           elBtnImpl.disabled = false;
           ws.close();
@@ -706,6 +899,8 @@
             '*'
           );
         } else if (msg.type === 'error') {
+          stopTimer();
+          elTimerText.classList.add('error');
           setStatus('error', 'エラー');
           appendLog('\n[error] ' + msg.message + '\n');
           elBtnImpl.disabled = false;
@@ -719,6 +914,8 @@
       });
 
       ws.addEventListener('error', function () {
+        stopTimer();
+        elTimerText.classList.add('error');
         setStatus('error', '接続エラー');
         appendLog('[error] WebSocket 接続に失敗しました。サーバーが起動しているか確認してください。\n  → npm run server:dev\n');
         elBtnImpl.disabled = false;

@@ -28,6 +28,15 @@ type NodeSelectedMessage = {
 };
 
 /** code.ts → UI */
+type FigmaImageData = {
+  nodeId: string;
+  nodeName: string;
+  fileName: string;
+  /** Base64 エンコードされた PNG バイナリデータ */
+  data: string;
+};
+
+/** code.ts → UI */
 type PlanGeneratedMessage = {
   type: 'PLAN_GENERATED';
   plan: string;
@@ -36,6 +45,7 @@ type PlanGeneratedMessage = {
   nodeType: string;
   fileKey: string;
   suggestedBranch: string;
+  images?: FigmaImageData[];
 };
 
 /** code.ts → UI */
@@ -57,6 +67,117 @@ type UiToPluginMessage =
   | { type: 'SAVE_BRANCH'; branch: string }
   | { type: 'IMPLEMENT_DONE' }
   | { type: 'IMPLEMENT_ERROR'; error: string };
+
+// ---------------------------------------------------------------------------
+// 画像エクスポート ユーティリティ
+// ---------------------------------------------------------------------------
+
+/**
+ * Uint8Array を Base64 文字列に変換する。
+ * btoa は DOM lib 依存のため、RFC 4648 に準拠した手動実装を使用する。
+ */
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const len = bytes.length;
+  let result = '';
+  for (let i = 0; i < len; i += 3) {
+    const b0 = bytes[i];
+    const b1 = i + 1 < len ? bytes[i + 1] : 0;
+    const b2 = i + 2 < len ? bytes[i + 2] : 0;
+    result += CHARS[b0 >> 2];
+    result += CHARS[((b0 & 0x3) << 4) | (b1 >> 4)];
+    result += i + 1 < len ? CHARS[((b1 & 0xf) << 2) | (b2 >> 6)] : '=';
+    result += i + 2 < len ? CHARS[b2 & 0x3f] : '=';
+  }
+  return result;
+}
+
+/**
+ * Figma レイヤー名をファイルシステムで安全なファイル名に変換する。
+ * 例: "shutterstock_2759348675 [更新済み] 1" → "shutterstock-2759348675-updated-1.png"
+ */
+function nodeNameToFileName(name: string): string {
+  const slug = name
+    .replace(/\[更新済み\]/gi, 'updated')
+    .replace(/[【】「」『』（）()]/g, '')
+    .replace(/[^\w\s.-]/g, '-')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  return (slug || 'image') + '.png';
+}
+
+/**
+ * ノードツリーを再帰的に走査し、IMAGE フィルを持つノードを収集する。
+ */
+function collectImageNodes(node: SceneNode): SceneNode[] {
+  const result: SceneNode[] = [];
+
+  if ('fills' in node && Array.isArray(node.fills)) {
+    if ((node.fills as ReadonlyArray<Paint>).some((f) => f.type === 'IMAGE')) {
+      result.push(node);
+    }
+  }
+
+  if ('children' in node) {
+    for (const child of (node as ChildrenMixin).children) {
+      result.push(...collectImageNodes(child as SceneNode));
+    }
+  }
+
+  return result;
+}
+
+/**
+ * 選択ノード以下の画像ノードをすべてエクスポートして base64 データを返す。
+ * - 最大 10 ノード
+ * - 合計データ量が 5 MB を超えた時点で打ち切り
+ */
+async function exportFigmaImages(rootNode: SceneNode): Promise<FigmaImageData[]> {
+  const MAX_IMAGES = 10;
+  const MAX_TOTAL_BYTES = 5 * 1024 * 1024; // 5 MB
+
+  const imageNodes = collectImageNodes(rootNode).slice(0, MAX_IMAGES);
+  const results: FigmaImageData[] = [];
+  const usedNames = new Set<string>();
+  let totalBytes = 0;
+
+  for (const node of imageNodes) {
+    if (totalBytes >= MAX_TOTAL_BYTES) {
+      console.warn('[exportFigmaImages] 合計サイズ上限（5MB）に達したため残りをスキップ');
+      break;
+    }
+
+    try {
+      const bytes = await node.exportAsync({ format: 'PNG' });
+      const b64 = uint8ArrayToBase64(bytes);
+
+      if (totalBytes + b64.length > MAX_TOTAL_BYTES) {
+        console.warn('[exportFigmaImages] スキップ（サイズ超過）:', node.name);
+        continue;
+      }
+
+      let fileName = nodeNameToFileName(node.name);
+      if (usedNames.has(fileName)) {
+        const base = fileName.slice(0, -4); // remove .png
+        fileName = base + '-' + node.id.replace(/[:/]/g, '') + '.png';
+      }
+      usedNames.add(fileName);
+
+      results.push({ nodeId: node.id, nodeName: node.name, fileName, data: b64 });
+      totalBytes += b64.length;
+      console.log(`[exportFigmaImages] エクスポート: ${node.name} → ${fileName} (${bytes.length} bytes)`);
+    } catch (err) {
+      console.warn('[exportFigmaImages] エクスポート失敗:', node.name, err);
+    }
+  }
+
+  console.log(`[exportFigmaImages] 完了: ${results.length}枚, 合計 ${Math.round(totalBytes / 1024)} KB`);
+  return results;
+}
 
 // ---------------------------------------------------------------------------
 // FigmaToCode 設定（HTML モードで HTML + CSS を生成）
@@ -232,8 +353,12 @@ figma.ui.onmessage = async (raw: unknown) => {
   if (msg.type === 'GENERATE_PLAN') {
     if (!selectedNode) return;
     const fileKey = figma.fileKey ?? '';
-    // buildPlan は FigmaToCode の非同期 API を呼ぶため await する
+
+    // プラン生成と画像エクスポートを順次実行
+    // （Figma サンドボックスは単一スレッドのため直列処理が安全）
     const plan = await buildPlan(selectedNode, fileKey);
+    const images = await exportFigmaImages(selectedNode);
+
     const reply: PlanGeneratedMessage = {
       type: 'PLAN_GENERATED',
       plan,
@@ -242,6 +367,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       nodeType:        selectedNode.type,
       fileKey,
       suggestedBranch: suggestBranch(selectedNode.name),
+      images,
     };
     figma.ui.postMessage(reply);
   } else if (msg.type === 'SAVE_CWD') {
