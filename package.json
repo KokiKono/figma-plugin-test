@@ -8,12 +8,14 @@
     "server"
   ],
   "scripts": {
-    "dev": "concurrently -n plugin,server -c cyan,green \"bun run watch\" \"bun run server:dev\"",
-    "build": "node esbuild.plugin.mjs",
+    "dev": "concurrently -n plugin,ui,server -c cyan,magenta,green \"bun run watch\" \"bun run ui:dev\" \"bun run server:dev\"",
+    "build": "node esbuild.plugin.mjs && bun run ui:build",
+    "ui:build": "vite build --config vite.config.ts",
+    "ui:dev": "vite build --watch --config vite.config.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "watch": "node esbuild.plugin.mjs --watch",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.ui.json",
     "server:dev": "cd server && bun run start:dev",
     "server:build": "cd server && bun run build",
     "server:start": "cd server && bun run start:prod"
@@ -22,16 +24,23 @@
   "license": "",
   "dependencies": {
     "html-entities": "^2.6.0",
-    "js-base64": "^3.7.8"
+    "js-base64": "^3.7.8",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@figma/eslint-plugin-figma-plugins": "*",
     "@figma/plugin-typings": "*",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react-swc": "^4.3.1",
     "concurrently": "^9.2.1",
     "esbuild": "^0.24.0",
     "eslint": "^10.4.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.57.1"
+    "typescript-eslint": "^8.57.1",
+    "vite": "^8.0.14",
+    "vite-plugin-singlefile": "^2.3.3"
   }
 }

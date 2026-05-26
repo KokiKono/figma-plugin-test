@@ -1,0 +1,366 @@
+:root {
+  --bg: #1e1e2e;
+  --surface: #2a2a3e;
+  --border: #3a3a5a;
+  --text: #cdd6f4;
+  --text-muted: #6c7086;
+  --accent: #89b4fa;
+  --green: #a6e3a1;
+  --red: #f38ba8;
+  --yellow: #f9e2af;
+  --radius: 6px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Header ── */
+.header {
+  padding: 12px 16px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.node-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.node-type-badge {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+.node-name {
+  font-weight: 600;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.placeholder-text {
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 4px 0;
+}
+
+/* ── CWD input ── */
+.cwd-section {
+  padding: 8px 16px 6px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.cwd-input {
+  width: 100%;
+  margin-top: 5px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px;
+  outline: none;
+}
+.cwd-input:focus {
+  border-color: var(--accent);
+}
+.cwd-input::placeholder {
+  color: var(--text-muted);
+}
+.cwd-input.invalid {
+  border-color: var(--red);
+}
+
+/* ── 画像エクスポート一覧 ── */
+.image-list-section {
+  padding: 5px 16px 7px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.image-list-header {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-bottom: 5px;
+}
+.image-count-badge {
+  background: rgba(166,227,161,0.15);
+  border: 1px solid rgba(166,227,161,0.4);
+  color: var(--green);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+  margin-left: 6px;
+}
+.image-list {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.image-thumb {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.image-thumb img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  display: block;
+  background: var(--surface);
+}
+.image-thumb-label {
+  font-size: 9px;
+  color: var(--text-muted);
+  max-width: 54px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+/* ── Plan area ── */
+.plan-section {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px 6px;
+  min-height: 0;
+}
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 6px;
+}
+.plan-text {
+  flex: 1;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+  resize: none;
+  outline: none;
+}
+.plan-text.empty {
+  color: var(--text-muted);
+  font-style: italic;
+  font-family: inherit;
+}
+.plan-text[readonly] {
+  cursor: default;
+}
+.plan-text:not([readonly]):focus {
+  border-color: var(--accent);
+}
+
+/* ── Buttons ── */
+.action-row {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.btn {
+  width: 100%;
+  padding: 9px 16px;
+  border-radius: var(--radius);
+  border: none;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.btn:hover:not(:disabled) { opacity: 0.88; }
+.btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.btn-generate {
+  background: var(--surface);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.btn-implement {
+  background: var(--accent);
+  color: #1e1e2e;
+}
+
+/* ── Output area ── */
+.output-section {
+  height: 160px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 16px 12px;
+  border-top: 1px solid var(--border);
+}
+.output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.status-dot.connecting { background: var(--yellow); }
+.status-dot.running    { background: var(--accent);  animation: pulse 1s infinite; }
+.status-dot.done       { background: var(--green); }
+.status-dot.error      { background: var(--red); }
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+.status-text {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 6px;
+}
+.btn-clear {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.btn-clear:hover { color: var(--text); }
+.btn-stop {
+  background: none;
+  border: 1px solid var(--red);
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 10px;
+  border-radius: 3px;
+}
+.btn-stop:hover { background: rgba(243,139,168,0.12); }
+.output-log {
+  flex: 1;
+  overflow-y: auto;
+  background: #12121c;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: #cdd6f4;
+}
+/* raw ビューのデバッグ行（常に表示） */
+.dbg-line { color: var(--text-muted); }
+/* CLAUDE / DBG ビュー切り替えボタン */
+.btn-view {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 3px;
+  letter-spacing: 0.3px;
+}
+.btn-view:hover { color: var(--text); border-color: var(--text-muted); }
+.btn-view.active { color: var(--green); border-color: var(--green); }
+
+/* ── タイマー ── */
+.timer-text {
+  font-size: 11px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  color: var(--accent);
+  margin-left: 8px;
+  min-width: 40px;
+  letter-spacing: 0.5px;
+}
+.timer-text:empty { display: none; }
+.timer-text.done  { color: var(--green); }
+.timer-text.error { color: var(--red); }
+
+/* ── Claude stdin 入力エリア ── */
+.stdin-section {
+  padding: 6px 16px 8px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.stdin-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.stdin-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--yellow);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 5px;
+}
+.stdin-input {
+  flex: 1;
+  padding: 6px 10px;
+  background: #12121c;
+  border: 1px solid var(--yellow);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px;
+  outline: none;
+}
+.stdin-input:focus {
+  border-color: var(--accent);
+}
+.btn-stdin-send {
+  background: var(--yellow);
+  color: #1e1e2e;
+  border: none;
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-stdin-send:hover { opacity: 0.85; }

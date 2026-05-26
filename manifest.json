@@ -11,7 +11,7 @@
   "editorType": [
     "dev"
   ],
-  "ui": "ui.html",
+  "ui": "ui-dist/index.html",
   "networkAccess": {
     "allowedDomains": [
       "ws://localhost:38756",
