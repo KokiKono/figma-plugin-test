@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { NodeInfo, PlanState } from '../types';
 import type { PlanGeneratedMessage } from '../types';
 
@@ -24,6 +24,10 @@ export function usePluginMessages(): UsePluginMessagesReturn {
   const [currentPlan, setCurrentPlan] = useState<PlanState | null>(null);
   const [cwd, setCwdState] = useState('');
   const [branch, setBranchState] = useState('');
+  const branchRef = useRef('');
+
+  // branchRef を常に最新値と同期（stale closure 回避）
+  useEffect(() => { branchRef.current = branch; }, [branch]);
 
   // CWD を更新して code.ts へ永続化依頼
   const setCwd = useCallback((v: string) => {
@@ -87,8 +91,8 @@ export function usePluginMessages(): UsePluginMessagesReturn {
           screenshot: m.screenshot,
         });
 
-        // ブランチ候補を自動セット
-        if (m.suggestedBranch) {
+        // ブランチ候補を自動セット（ユーザーが既に入力している場合は上書きしない）
+        if (m.suggestedBranch && !branchRef.current) {
           setBranchState(m.suggestedBranch);
           parent.postMessage(
             { pluginMessage: { type: 'SAVE_BRANCH', branch: m.suggestedBranch } },
