@@ -45,6 +45,7 @@ export class ImplementService {
     }
 
     const prompt = this.buildPrompt(request, savedImages, screenshotPath);
+    this.savePrompt(prompt, request.nodeId);
 
     let exitCode: number;
     let elapsedMs: number | undefined;
@@ -141,6 +142,17 @@ export class ImplementService {
     } catch (err) {
       this.logger.warn('Failed to save screenshot:', err);
       return null;
+    }
+  }
+
+  private savePrompt(prompt: string, nodeId: string): void {
+    const safeNodeId = nodeId.replace(/[:/]/g, '-');
+    const filePath = path.join(os.tmpdir(), `figma-prompt-${safeNodeId}.md`);
+    try {
+      fs.writeFileSync(filePath, prompt, 'utf8');
+      this.logger.log(`Prompt saved: ${filePath} (${prompt.length} chars)`);
+    } catch (err) {
+      this.logger.warn('Failed to save prompt:', err);
     }
   }
 
