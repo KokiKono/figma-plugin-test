@@ -13,6 +13,8 @@ export interface ExecuteOptions {
   branch?: string;
   /** git の作業モード（省略時は 'checkout'）*/
   gitMode?: GitMode;
+  /** 新規ブランチの派生元ブランチ（省略時は現在の HEAD）*/
+  baseBranch?: string;
 }
 
 const CLAUDE_LOG_FILE = path.join(os.tmpdir(), 'claude-figma-output.log');
@@ -69,11 +71,11 @@ export class ExecutorService {
 
       if (opts.branch) {
         if (gitMode === 'worktree') {
-          const wt = this.gitWorktree(opts.branch, cwd);
+          const wt = this.gitWorktree(opts.branch, cwd, opts.baseBranch);
           effectiveCwd = wt.worktreePath;
           gitLog = wt.log;
         } else {
-          gitLog = this.gitCheckout(opts.branch, cwd);
+          gitLog = this.gitCheckout(opts.branch, cwd, opts.baseBranch);
         }
       }
 
@@ -83,6 +85,7 @@ export class ExecutorService {
         `${C.bold} Claude Execution${C.reset}\n` +
         `${C.dim} cwd    : ${effectiveCwd}${C.reset}\n` +
         (opts.branch ? `${C.dim} branch : ${opts.branch}${C.reset}\n` : '') +
+        (opts.baseBranch ? `${C.dim} base   : ${opts.baseBranch}${C.reset}\n` : '') +
         `${C.dim} git    : ${gitMode}${C.reset}\n` +
         `${C.dim} time   : ${new Date().toLocaleString('ja-JP')}${C.reset}\n` +
         `${C.yellow}${'━'.repeat(60)}${C.reset}\n` +
@@ -174,10 +177,11 @@ export class ExecutorService {
 
   /**
    * 指定ブランチへ checkout する。存在しなければ新規作成。
+   * baseBranch が指定された場合、新規作成時にそのブランチを派生元にする。
    * @returns ログ表示用の文字列（ANSI 付き）
    */
-  private gitCheckout(branch: string, cwd: string): string {
-    this.logger.log(`git checkout ${branch} (cwd=${cwd})`);
+  private gitCheckout(branch: string, cwd: string, baseBranch?: string): string {
+    this.logger.log(`git checkout ${branch} (cwd=${cwd}, base=${baseBranch ?? 'HEAD'})`);
 
     // まず既存ブランチへ切り替えを試みる
     const checkout = spawnSync('git', ['checkout', branch], {
@@ -192,14 +196,16 @@ export class ExecutorService {
     }
 
     // ブランチが存在しなければ新規作成
-    const create = spawnSync('git', ['checkout', '-b', branch], {
-      cwd,
-      encoding: 'utf8',
-    });
+    // baseBranch が指定されていればそこから派生、なければ現在の HEAD から
+    const createArgs = baseBranch
+      ? ['checkout', '-b', branch, baseBranch]
+      : ['checkout', '-b', branch];
+    const create = spawnSync('git', createArgs, { cwd, encoding: 'utf8' });
 
     if (create.status === 0) {
-      const msg = `${C.green}✔ git checkout -b ${branch}${C.reset}\n`;
-      this.logger.log(`git checkout -b ${branch}: ok`);
+      const suffix = baseBranch ? ` (from ${baseBranch})` : '';
+      const msg = `${C.green}✔ git checkout -b ${branch}${suffix}${C.reset}\n`;
+      this.logger.log(`git checkout -b ${branch}${suffix}: ok`);
       return msg;
     }
 
@@ -213,9 +219,10 @@ export class ExecutorService {
   /**
    * 指定ブランチ用の git worktree を作成し、worktree のパスを返す。
    * worktree パスは `<parent>/<basename>-wt-<sanitized-branch>` 。
+   * baseBranch が指定された場合、新規ブランチ作成時にその派生元として使う。
    * 既に存在する worktree は再利用する。
    */
-  private gitWorktree(branch: string, cwd: string): { worktreePath: string; log: string } {
+  private gitWorktree(branch: string, cwd: string, baseBranch?: string): { worktreePath: string; log: string } {
     // ブランチ名をパスに使える文字列へ変換（/ → - など）
     const safeBranch = branch.replace(/[^a-zA-Z0-9._-]/g, '-');
     const worktreePath = path.join(
@@ -223,7 +230,7 @@ export class ExecutorService {
       `${path.basename(cwd)}-wt-${safeBranch}`,
     );
 
-    this.logger.log(`git worktree (branch=${branch}, path=${worktreePath})`);
+    this.logger.log(`git worktree (branch=${branch}, path=${worktreePath}, base=${baseBranch ?? 'HEAD'})`);
 
     // worktree がすでに存在する場合は再利用
     if (fs.existsSync(path.join(worktreePath, '.git'))) {
@@ -246,14 +253,16 @@ export class ExecutorService {
     }
 
     // ブランチが存在しなければ新規作成
-    const create = spawnSync(
-      'git', ['worktree', 'add', '-b', branch, worktreePath],
-      { cwd, encoding: 'utf8' },
-    );
+    // baseBranch が指定されていればそこから派生、なければ現在の HEAD から
+    const createArgs = baseBranch
+      ? ['worktree', 'add', '-b', branch, worktreePath, baseBranch]
+      : ['worktree', 'add', '-b', branch, worktreePath];
+    const create = spawnSync('git', createArgs, { cwd, encoding: 'utf8' });
     if (create.status === 0) {
+      const suffix = baseBranch ? ` (from ${baseBranch})` : '';
       const msg =
-        `${C.green}✔ git worktree add -b ${branch} ${worktreePath}${C.reset}\n`;
-      this.logger.log(`git worktree add -b: ok`);
+        `${C.green}✔ git worktree add -b ${branch} ${worktreePath}${suffix}${C.reset}\n`;
+      this.logger.log(`git worktree add -b: ok${suffix}`);
       return { worktreePath, log: msg };
     }
 

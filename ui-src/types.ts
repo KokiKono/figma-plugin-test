@@ -31,6 +31,8 @@ export interface PlanState {
   nodeType: string;
   fileKey: string;
   images: import('@figma-plugin-test/shared').FigmaImage[];
+  /** 選択ノード全体のスクリーンショット（PNG base64） */
+  screenshot?: import('@figma-plugin-test/shared').FigmaImage;
 }
 
 /** WebSocket・実行状態 */
@@ -43,8 +45,14 @@ export type ViewMode = 'claude' | 'dbg';
 export interface Settings {
   /** git の作業モード */
   gitMode: GitMode;
+  /** 選択ノード全体のスクリーンショットを Claude へ送るか否か */
+  sendScreenshot: boolean;
+  /** 新規ブランチの派生元ブランチ名（空文字 = 現在の HEAD をベースにする）*/
+  baseBranch: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   gitMode: 'checkout',
+  sendScreenshot: true,
+  baseBranch: '',
 };

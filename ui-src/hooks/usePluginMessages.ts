@@ -78,12 +78,13 @@ export function usePluginMessages(): UsePluginMessagesReturn {
         console.debug('[usePluginMessages] PLAN_GENERATED images=', imgCount);
 
         setCurrentPlan({
-          plan:     m.plan,
-          nodeId:   m.nodeId,
-          nodeName: m.nodeName,
-          nodeType: m.nodeType,
-          fileKey:  m.fileKey || currentFileKey,
-          images:   m.images || [],
+          plan:       m.plan,
+          nodeId:     m.nodeId,
+          nodeName:   m.nodeName,
+          nodeType:   m.nodeType,
+          fileKey:    m.fileKey || currentFileKey,
+          images:     m.images || [],
+          screenshot: m.screenshot,
         });
 
         // ブランチ候補を自動セット

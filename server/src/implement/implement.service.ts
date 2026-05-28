@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import type { FigmaImage, ImplementRequest, ServerMessage } from '@figma-plugin-test/shared';
 import { ExecutorService } from '../executor/executor.service';
@@ -37,7 +38,13 @@ export class ImplementService {
       this.logger.log(`Saved ${savedImages.length} image(s) to ${path.join(cwd, 'public', 'images', 'figma-exports')}`);
     }
 
-    const prompt = this.buildPrompt(request, savedImages);
+    // ── スクリーンショットを /tmp に保存 ────────────────────────────────────
+    const screenshotPath = this.saveScreenshot(request.screenshot, request.nodeId);
+    if (screenshotPath) {
+      this.logger.log(`Saved screenshot: ${screenshotPath}`);
+    }
+
+    const prompt = this.buildPrompt(request, savedImages, screenshotPath);
 
     let exitCode: number;
     let elapsedMs: number | undefined;
@@ -48,6 +55,7 @@ export class ImplementService {
           cwd: request.cwd || undefined,
           branch: request.branch || undefined,
           gitMode: request.gitMode || 'checkout',
+          baseBranch: request.baseBranch || undefined,
         },
         (chunk) => { send({ type: 'output', chunk }); },
         (chunk) => { send({ type: 'claude_log', chunk }); },
@@ -116,7 +124,31 @@ export class ImplementService {
     return saved;
   }
 
-  private buildPrompt(req: ImplementRequest, savedImages: SavedImage[] = []): string {
+  /**
+   * 選択ノードのスクリーンショットを /tmp/figma-screenshot-{nodeId}.png に保存する。
+   * Claude Code の Read ツールが PNG を視覚的に読めるため、パスをプロンプトに含めるだけで
+   * Claude がデザインを目視確認しながら実装できる。
+   */
+  private saveScreenshot(screenshot: FigmaImage | undefined, nodeId: string): string | null {
+    if (!screenshot) return null;
+    const safeNodeId = nodeId.replace(/[:/]/g, '-');
+    const filePath = path.join(os.tmpdir(), `figma-screenshot-${safeNodeId}.png`);
+    try {
+      const buffer = Buffer.from(screenshot.data, 'base64');
+      fs.writeFileSync(filePath, buffer);
+      this.logger.log(`Screenshot saved: ${filePath} (${buffer.length} bytes)`);
+      return filePath;
+    } catch (err) {
+      this.logger.warn('Failed to save screenshot:', err);
+      return null;
+    }
+  }
+
+  private buildPrompt(
+    req: ImplementRequest,
+    savedImages: SavedImage[] = [],
+    screenshotPath: string | null = null,
+  ): string {
     const lines = [
       `You are a frontend engineer implementing a React component from a Figma design.`,
       ``,
@@ -127,6 +159,17 @@ export class ImplementService {
       ``,
       req.plan,
     ];
+
+    // ── スクリーンショット参照をプロンプトに追加 ──────────────────────────
+    if (screenshotPath) {
+      lines.push(
+        ``,
+        `## Figma Design Screenshot`,
+        `The complete Figma design screenshot is saved at: \`${screenshotPath}\``,
+        `**Read this file as your very first step** to visually understand the layout,`,
+        `spacing, colors, typography, and element hierarchy before writing any code.`,
+      );
+    }
 
     // ── 保存済み画像のパス情報をプロンプトに追加 ──────────────────────────
     if (savedImages.length > 0) {

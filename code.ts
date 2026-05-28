@@ -46,6 +46,8 @@ type PlanGeneratedMessage = {
   fileKey: string;
   suggestedBranch: string;
   images?: FigmaImageData[];
+  /** 選択ノード全体のスクリーンショット（PNG base64） */
+  screenshot?: FigmaImageData;
 };
 
 /** code.ts → UI */
@@ -177,6 +179,31 @@ async function exportFigmaImages(rootNode: SceneNode): Promise<FigmaImageData[]>
 
   console.log(`[exportFigmaImages] 完了: ${results.length}枚, 合計 ${Math.round(totalBytes / 1024)} KB`);
   return results;
+}
+
+/**
+ * 選択ノード全体を 1x スケールで PNG エクスポートする。
+ * 5MB を超える場合は null を返す（巨大フレームでの WebSocket 詰まりを防ぐ）。
+ */
+async function exportNodeScreenshot(node: SceneNode): Promise<FigmaImageData | null> {
+  const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+  try {
+    const bytes = await node.exportAsync({
+      format: 'PNG',
+      constraint: { type: 'SCALE', value: 1 },
+    });
+    if (bytes.length > MAX_BYTES) {
+      console.warn('[exportNodeScreenshot] スキップ（5MB 超過）:', node.name, bytes.length, 'bytes');
+      return null;
+    }
+    const b64 = uint8ArrayToBase64(bytes);
+    const fileName = nodeNameToFileName(node.name).replace(/\.png$/, '-screenshot.png');
+    console.log(`[exportNodeScreenshot] エクスポート: ${node.name} → ${fileName} (${bytes.length} bytes)`);
+    return { nodeId: node.id, nodeName: node.name, fileName, data: b64 };
+  } catch (err) {
+    console.warn('[exportNodeScreenshot] 失敗:', node.name, err);
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -354,10 +381,11 @@ figma.ui.onmessage = async (raw: unknown) => {
     if (!selectedNode) return;
     const fileKey = figma.fileKey ?? '';
 
-    // プラン生成と画像エクスポートを順次実行
+    // プラン生成・画像エクスポート・スクリーンショットを順次実行
     // （Figma サンドボックスは単一スレッドのため直列処理が安全）
     const plan = await buildPlan(selectedNode, fileKey);
     const images = await exportFigmaImages(selectedNode);
+    const screenshot = await exportNodeScreenshot(selectedNode);
 
     const reply: PlanGeneratedMessage = {
       type: 'PLAN_GENERATED',
@@ -368,6 +396,7 @@ figma.ui.onmessage = async (raw: unknown) => {
       fileKey,
       suggestedBranch: suggestBranch(selectedNode.name),
       images,
+      screenshot:      screenshot ?? undefined,
     };
     figma.ui.postMessage(reply);
   } else if (msg.type === 'SAVE_CWD') {

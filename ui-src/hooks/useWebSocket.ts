@@ -79,6 +79,8 @@ export function useWebSocket(): UseWebSocketReturn {
 
         const images =
           plan.images && plan.images.length > 0 ? plan.images : undefined;
+        const screenshot =
+          settings.sendScreenshot && plan.screenshot ? plan.screenshot : undefined;
 
         const req = {
           type: 'implement',
@@ -90,7 +92,9 @@ export function useWebSocket(): UseWebSocketReturn {
           branch: branch || undefined,
           fileKey: plan.fileKey || undefined,
           images,
+          screenshot,
           gitMode: settings.gitMode,
+          baseBranch: settings.baseBranch || undefined,
         };
         // NestJS @SubscribeMessage は { event, data } 形式を期待する
         ws.send(JSON.stringify({ event: 'implement', data: req }));

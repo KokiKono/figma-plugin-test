@@ -44,8 +44,12 @@ export interface ImplementRequest {
   fileKey?: string;
   /** Figma からエクスポートした画像データ（省略時はなし） */
   images?: FigmaImage[];
+  /** 選択ノード全体のスクリーンショット（PNG base64、省略時はなし） */
+  screenshot?: FigmaImage;
   /** git の作業モード（省略時は 'checkout'）*/
   gitMode?: GitMode;
+  /** 新規ブランチの派生元ブランチ（省略時は現在の HEAD）*/
+  baseBranch?: string;
 }
 
 /** UI が「中断」ボタンを押したときにサーバーへ送るメッセージ */
@@ -131,6 +135,8 @@ export interface PlanGeneratedMessage {
   suggestedBranch: string;
   /** Figma からエクスポートした画像データ */
   images?: FigmaImage[];
+  /** 選択ノード全体のスクリーンショット（PNG base64） */
+  screenshot?: FigmaImage;
 }
 
 // ---------------------------------------------------------------------------
