@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { FigmaImage, ImplementRequest, ServerMessage } from '@figma-plugin-test/shared';
 import { ExecutorService } from '../executor/executor.service';
+import { TaktExecutorService } from '../executor/takt-executor.service';
 
 /** サーバー上に保存した画像情報 */
 interface SavedImage {
@@ -20,7 +21,10 @@ interface SavedImage {
 export class ImplementService {
   private readonly logger = new Logger(ImplementService.name);
 
-  constructor(private readonly executor: ExecutorService) {}
+  constructor(
+    private readonly executor: ExecutorService,
+    private readonly taktExecutor: TaktExecutorService,
+  ) {}
 
   /**
    * claude CLI を実行し、出力を ServerMessage ストリームとして通知する。
@@ -45,22 +49,38 @@ export class ImplementService {
     }
 
     const prompt = this.buildPrompt(request, savedImages, screenshotPath);
-    this.savePrompt(prompt, request.nodeId);
+    const promptFile = this.savePrompt(prompt, request.nodeId);
 
+    const useTakt = request.executor === 'takt';
     let exitCode: number;
     let elapsedMs: number | undefined;
     try {
-      ({ exitCode, elapsedMs } = await this.executor.execute(
-        {
-          prompt,
-          cwd: request.cwd || undefined,
-          branch: request.branch || undefined,
-          gitMode: request.gitMode || 'checkout',
-          baseBranch: request.baseBranch || undefined,
-        },
-        (chunk) => { send({ type: 'output', chunk }); },
-        (chunk) => { send({ type: 'claude_log', chunk }); },
-      ));
+      if (useTakt) {
+        ({ exitCode, elapsedMs } = await this.taktExecutor.execute(
+          {
+            task: prompt,
+            promptFile,
+            cwd: request.cwd || undefined,
+            branch: request.branch || undefined,
+            workflow: request.taktWorkflow || 'default',
+            provider: request.taktProvider || 'claude-sdk',
+          },
+          (chunk) => { send({ type: 'output', chunk }); },
+          (chunk) => { send({ type: 'claude_log', chunk }); },
+        ));
+      } else {
+        ({ exitCode, elapsedMs } = await this.executor.execute(
+          {
+            prompt,
+            cwd: request.cwd || undefined,
+            branch: request.branch || undefined,
+            gitMode: request.gitMode || 'checkout',
+            baseBranch: request.baseBranch || undefined,
+          },
+          (chunk) => { send({ type: 'output', chunk }); },
+          (chunk) => { send({ type: 'claude_log', chunk }); },
+        ));
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Execution error: ${message}`);
@@ -71,12 +91,13 @@ export class ImplementService {
     send({ type: 'done', exitCode, elapsedMs });
   }
 
-  /** 実行中の claude プロセスを中断する */
+  /** 実行中のプロセスを中断する */
   abort(): void {
     this.executor.abort();
+    this.taktExecutor.abort();
   }
 
-  /** 実行中の claude プロセスの stdin へテキストを送る */
+  /** 実行中のプロセスの stdin へテキストを送る（takt は no-op）*/
   sendInput(text: string): void {
     this.executor.sendInput(text);
   }
@@ -145,7 +166,7 @@ export class ImplementService {
     }
   }
 
-  private savePrompt(prompt: string, nodeId: string): void {
+  private savePrompt(prompt: string, nodeId: string): string {
     const safeNodeId = nodeId.replace(/[:/]/g, '-');
     const filePath = path.join(os.tmpdir(), `figma-prompt-${safeNodeId}.md`);
     try {
@@ -154,6 +175,7 @@ export class ImplementService {
     } catch (err) {
       this.logger.warn('Failed to save prompt:', err);
     }
+    return filePath;
   }
 
   private buildPrompt(

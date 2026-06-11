@@ -174,7 +174,7 @@ export default function App() {
       />
 
       <StdinSection
-        isVisible={isRunning}
+        isVisible={isRunning && settings.executor === 'claude'}
         onSend={sendStdinInput}
       />
     </>

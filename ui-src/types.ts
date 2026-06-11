@@ -43,16 +43,25 @@ export type ViewMode = 'claude' | 'dbg';
 
 /** プラグイン設定 */
 export interface Settings {
-  /** git の作業モード */
+  /** 実行エンジン */
+  executor: 'claude' | 'takt';
+  /** git の作業モード（executor='claude' のとき使用）*/
   gitMode: GitMode;
   /** 選択ノード全体のスクリーンショットを Claude へ送るか否か */
   sendScreenshot: boolean;
   /** 新規ブランチの派生元ブランチ名（空文字 = 現在の HEAD をベースにする）*/
   baseBranch: string;
+  /** takt workflow 名（executor='takt' のとき使用）*/
+  taktWorkflow: string;
+  /** takt provider（executor='takt' のとき使用）*/
+  taktProvider: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  executor: 'claude',
   gitMode: 'checkout',
   sendScreenshot: true,
   baseBranch: '',
+  taktWorkflow: 'default',
+  taktProvider: 'claude-sdk',
 };

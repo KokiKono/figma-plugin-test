@@ -93,8 +93,16 @@ export function useWebSocket(): UseWebSocketReturn {
           fileKey: plan.fileKey || undefined,
           images,
           screenshot,
-          gitMode: settings.gitMode,
-          baseBranch: settings.baseBranch || undefined,
+          executor: settings.executor,
+          ...(settings.executor === 'takt'
+            ? {
+                taktWorkflow: settings.taktWorkflow || 'default',
+                taktProvider: settings.taktProvider || 'claude-sdk',
+              }
+            : {
+                gitMode: settings.gitMode,
+                baseBranch: settings.baseBranch || undefined,
+              }),
         };
         // NestJS @SubscribeMessage は { event, data } 形式を期待する
         ws.send(JSON.stringify({ event: 'implement', data: req }));

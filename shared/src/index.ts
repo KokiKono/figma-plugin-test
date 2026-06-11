@@ -50,6 +50,12 @@ export interface ImplementRequest {
   gitMode?: GitMode;
   /** 新規ブランチの派生元ブランチ（省略時は現在の HEAD）*/
   baseBranch?: string;
+  /** 実行エンジン（省略時は 'claude'）*/
+  executor?: 'claude' | 'takt';
+  /** takt workflow 名（executor='takt' のとき使用、省略時は 'default'）*/
+  taktWorkflow?: string;
+  /** takt provider（executor='takt' のとき使用、省略時は 'claude-sdk'）*/
+  taktProvider?: string;
 }
 
 /** UI が「中断」ボタンを押したときにサーバーへ送るメッセージ */
