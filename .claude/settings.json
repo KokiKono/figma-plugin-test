@@ -5,7 +5,9 @@
       "Bash(bun --filter '*' run start:dev)",
       "WebFetch(domain:mcp.notion.com)",
       "WebFetch(domain:mcp.figma.com)",
-      "WebFetch(domain:ai.getdx.com)"
+      "WebFetch(domain:ai.getdx.com)",
+      "mcp__Figma__get_screenshot",
+      "Bash(git -C third_party/FigmaToCode status)"
     ]
   }
 }
