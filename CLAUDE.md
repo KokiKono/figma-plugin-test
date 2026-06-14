@@ -8,7 +8,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```
 [Figma Dev Mode] → select node
-  → code.ts: buildPlan() generates plan + FigmaToCode HTML/CSS
+  → code.ts: buildPlan() generates plan + custom HTML/CSS (customHtmlMain)
+      ├─ illustration/icon vector clusters collapsed into <img>
+      └─ IMAGE-fill nodes exported to real files (matching <img src>)
   → Plugin UI: user enters cwd + branch, clicks "Implement"
   → WebSocket (ws://localhost:38756)
   → NestJS ImplementGateway → ExecutorService
@@ -35,6 +37,16 @@ bun run lint         # ESLint
 ```
 figma-plugin-test/
 ├── code.ts              # Figma plugin main thread (runs inside Figma sandbox)
+├── customHtmlMain.ts    # 独自 htmlMain（FigmaToCode htmlMain のフォーク／HTML モード専用）
+│                        #   イラスト・アイコン・IMAGE フィルを <img> に集約しエクスポート
+├── pureGraphic.ts       # 純粋グラフィック部分木（flatten-root）の検出
+├── imageUtils.ts        # 画像ユーティリティ共通（base64 / ファイル名）。code.ts と共有
+├── vendor/
+│   └── ftcBuilders.ts   # FigmaToCode ビルダー群バレル（esbuild 専用 / tsc 対象外）
+├── src/ftc/             # FigmaToCode 仮想パッケージの型スタブ（tsc 用）
+│   ├── nodesToJSON.d.ts
+│   ├── htmlMain.d.ts
+│   └── htmlBuilders.d.ts # vendor/ftcBuilders.ts の型宣言
 ├── manifest.json        # Figma plugin config (editorType: dev, capability: inspect)
 │                        #   "ui": "ui-dist/index.html" ← Vite ビルド出力
 ├── esbuild.plugin.mjs   # Build script: bundles code.ts → code.js (IIFE)
@@ -77,8 +89,9 @@ figma-plugin-test/
 ### Plugin main thread (`code.ts`)
 
 - Runs inside Figma's sandboxed JS environment; `figma` global is always available.
-- **FigmaToCode integration**: On "Generate Plan", calls `nodesToJSON()` (Figma's `exportAsync({ format: "JSON_REST_V1" })` internally) then `htmlMain()` to produce HTML + CSS, which are appended to the plan text.
-- `buildPlan()` is async because of FigmaToCode's async Figma API calls.
+- **HTML/CSS generation**: On "Generate Plan", calls `nodesToJSON()` (Figma's `exportAsync({ format: "JSON_REST_V1" })` internally) then **`customHtmlMain()`** (独自実装) to produce HTML + collected images, which are appended to the plan text. See [Custom HTML generation](#custom-html-generation-customhtmlmaints).
+- `buildPlan()` returns `{ plan, images }`; images flow into `PLAN_GENERATED.images` so the `<img src>` filenames match the exported assets sent to the server/Claude.
+- `buildPlan()` is async because of the async Figma API calls (`exportAsync`).
 - Persists `cwd` and `branch` across sessions via `figma.clientStorage`.
 
 ### Build system
@@ -95,10 +108,13 @@ Two independent build pipelines:
 
 ```javascript
 // esbuild.plugin.mjs aliases
-'figmatocode/nodesToJSON' → third_party/FigmaToCode/packages/backend/src/altNodes/jsonNodeConversion.ts
-'figmatocode/htmlMain'    → third_party/FigmaToCode/packages/backend/src/html/htmlMain.ts
-'types'                   → third_party/FigmaToCode/packages/types/src/index.ts
+'figmatocode/nodesToJSON'  → third_party/FigmaToCode/packages/backend/src/altNodes/jsonNodeConversion.ts
+'figmatocode/htmlMain'     → third_party/FigmaToCode/packages/backend/src/html/htmlMain.ts
+'figmatocode/htmlBuilders' → vendor/ftcBuilders.ts   ← customHtmlMain.ts が使うビルダー群バレル
+'types'                    → third_party/FigmaToCode/packages/types/src/index.ts
 ```
+
+To add a new FigmaToCode import: ① add an esbuild `alias` in `esbuild.plugin.mjs`, ② add a matching `paths` entry + `.d.ts` stub in `src/ftc/`, ③ keep the real source out of tsc (`third_party` / `vendor` are in `tsconfig.json` `exclude`).
 
 `react`/`react-dom` are marked `external` — they appear only as string literals in FigmaToCode's generated output, not as real imports.
 
@@ -142,7 +158,26 @@ Please implement the component now. Follow the existing project conventions.
 { framework: 'HTML', htmlGenerationMode: 'html', embedImages: false, embedVectors: false }
 ```
 
-`embedImages: false` skips async image export calls (keeps plan generation fast).
+These settings are passed to the reused FigmaToCode builders. `embedImages` / `embedVectors` stay `false` because **image/vector export is handled by `customHtmlMain` itself** (not via FigmaToCode's embed paths). `htmlGenerationMode: 'html'` is required — the custom generator only implements the inline-style HTML path.
+
+### Custom HTML generation (`customHtmlMain.ts`)
+
+独自 htmlMain。FigmaToCode の `htmlMain` をフォークし、**per-node の CSS 生成は FigmaToCode のビルダー（`HtmlDefaultBuilder` / `HtmlTextBuilder`）を再利用**しつつ、ツリー走査と画像化だけを独自実装する。狙いは sample.html のような「イラスト 1 枚が数十個の `<div data-layer="Vector">` に展開される」状態の解消。
+
+**処理の流れ:**
+
+1. `code.ts: generateHtmlFromNode(node)` が `nodesToJSON([node])` → `customHtmlMain(json, settings, node)` を呼ぶ。**元の Figma ノード (`node`) も渡す**のが要点（`nodesToJSON` は GROUP を inline 展開してしまうため、グラフィックのまとまり判定は GROUP 構造が残る元ツリーで行う）。
+2. `pureGraphic.ts: buildFlattenRootMap(node)` が「純粋グラフィック部分木 (flatten-root)」の最上位を検出。条件 = TEXT / IMAGE フィル / 非グラフィック型を含まず、`VECTOR`/`BOOLEAN_OPERATION` を 1 つ以上含む（単なる矩形群は除外）。ルート選択ノード自身は対象外（全体を 1 枚にしない）。戻り値は `id → flatten-root` のマップ。
+3. ツリー走査 (`htmlWidgetGenerator`):
+   - **flatten-root に属する兄弟ノード群**は `rootId` でまとめ、メンバーの union bounding box で配置した 1 個の `<img>` に集約。
+   - **IMAGE フィルの葉ノード**（写真・スクショ等）も実ファイルにエクスポートして `<img src>` で参照（子を持つ IMAGE フィルは焼き込み回避のためプレースホルダ）。
+   - それ以外は FigmaToCode ビルダーで通常描画。
+4. `exportNodeImage(nodeId, name)` が `figma.getNodeByIdAsync(id).exportAsync({format:'PNG'})` で PNG を取得し base64 で収集。`nodeId` でデデュープ、`MAX_IMAGES` / `MAX_TOTAL_BYTES` の上限で打ち切り（超過時はプレースホルダ）。
+5. 戻り値 `{ html, css, images }` の `images` を `code.ts` が `PLAN_GENERATED.images` へ流し、HTML の `<img src>` ファイル名と一致させる。
+
+**ビルダー再利用とモジュール初期化順序の罠:** `vendor/ftcBuilders.ts` は FigmaToCode のビルダーを再エクスポートするバレル。`htmlDefaultBuilder ⇄ htmlMain ⇄ htmlTextBuilder` が循環依存しており、`class HtmlTextBuilder extends HtmlDefaultBuilder` のため **`HtmlTextBuilder` を `HtmlDefaultBuilder` より先に再エクスポート**しないと `TypeError: parent class must be constructor` になる（順序がすべて。`package.json` の `"sideEffects": false` で副作用 import は drop されるため当てにできない）。
+
+**`inspect` capability による制約:** 読み取り専用のため `node.visible = false` ができない。よって「グラフィック背景だけを残してテキストを一時非表示にしてエクスポート」が不可。グラフィックとテキストが混在するコンテナ（例: 数値バッジ）は背景を 1 枚に統合できず、グラフィック子が複数の `<img>` に分かれる（描画は正しいが断片化する）。
 
 ## Key Constraints
 

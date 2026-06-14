@@ -17,13 +17,15 @@
     "paths": {
       "types": ["./third_party/FigmaToCode/packages/types/src/index.ts"],
       "figmatocode/nodesToJSON": ["./src/ftc/nodesToJSON.d.ts"],
-      "figmatocode/htmlMain": ["./src/ftc/htmlMain.d.ts"]
+      "figmatocode/htmlMain": ["./src/ftc/htmlMain.d.ts"],
+      "figmatocode/htmlBuilders": ["./src/ftc/htmlBuilders.d.ts"]
     }
   },
   "exclude": [
     "server",
     "shared",
     "third_party",
+    "vendor",
     "ui-src",
     "vite.config.ts",
     "ui-dist"

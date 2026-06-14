@@ -44,6 +44,8 @@ const buildOptions = {
       __dirname,
       'third_party/FigmaToCode/packages/backend/src/html/htmlMain.ts',
     ),
+    // FigmaToCode ビルダー群バレル（customHtmlMain.ts が使用）
+    'figmatocode/htmlBuilders': resolve(__dirname, 'vendor/ftcBuilders.ts'),
   },
 
   // "react" / "react-dom" appear only as string literals in generated code

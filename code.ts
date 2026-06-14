@@ -11,8 +11,13 @@
 //   via the `alias` option in esbuild.plugin.mjs.
 // ---------------------------------------------------------------------------
 import { nodesToJSON } from 'figmatocode/nodesToJSON';
-import { htmlMain } from 'figmatocode/htmlMain';
 import type { PluginSettings } from 'types';
+import { customHtmlMain } from './customHtmlMain';
+import {
+  FigmaImageData,
+  uint8ArrayToBase64,
+  nodeNameToFileName,
+} from './imageUtils';
 
 // ---------------------------------------------------------------------------
 // 型定義（shared/src/index.ts と同期を保つこと）
@@ -25,15 +30,6 @@ type NodeSelectedMessage = {
   nodeName: string;
   nodeType: string;
   fileKey: string;
-};
-
-/** code.ts → UI */
-type FigmaImageData = {
-  nodeId: string;
-  nodeName: string;
-  fileName: string;
-  /** Base64 エンコードされた PNG バイナリデータ */
-  data: string;
 };
 
 /** code.ts → UI */
@@ -73,113 +69,6 @@ type UiToPluginMessage =
 // ---------------------------------------------------------------------------
 // 画像エクスポート ユーティリティ
 // ---------------------------------------------------------------------------
-
-/**
- * Uint8Array を Base64 文字列に変換する。
- * btoa は DOM lib 依存のため、RFC 4648 に準拠した手動実装を使用する。
- */
-function uint8ArrayToBase64(bytes: Uint8Array): string {
-  const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  const len = bytes.length;
-  let result = '';
-  for (let i = 0; i < len; i += 3) {
-    const b0 = bytes[i];
-    const b1 = i + 1 < len ? bytes[i + 1] : 0;
-    const b2 = i + 2 < len ? bytes[i + 2] : 0;
-    result += CHARS[b0 >> 2];
-    result += CHARS[((b0 & 0x3) << 4) | (b1 >> 4)];
-    result += i + 1 < len ? CHARS[((b1 & 0xf) << 2) | (b2 >> 6)] : '=';
-    result += i + 2 < len ? CHARS[b2 & 0x3f] : '=';
-  }
-  return result;
-}
-
-/**
- * Figma レイヤー名をファイルシステムで安全なファイル名に変換する。
- * 例: "shutterstock_2759348675 [更新済み] 1" → "shutterstock-2759348675-updated-1.png"
- */
-function nodeNameToFileName(name: string): string {
-  const slug = name
-    .replace(/\[更新済み\]/gi, 'updated')
-    .replace(/[【】「」『』（）()]/g, '')
-    .replace(/[^\w\s.-]/g, '-')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
-  return (slug || 'image') + '.png';
-}
-
-/**
- * ノードツリーを再帰的に走査し、IMAGE フィルを持つノードを収集する。
- */
-function collectImageNodes(node: SceneNode): SceneNode[] {
-  const result: SceneNode[] = [];
-
-  if ('fills' in node && Array.isArray(node.fills)) {
-    if ((node.fills as ReadonlyArray<Paint>).some((f) => f.type === 'IMAGE')) {
-      result.push(node);
-    }
-  }
-
-  if ('children' in node) {
-    for (const child of (node as ChildrenMixin).children) {
-      result.push(...collectImageNodes(child as SceneNode));
-    }
-  }
-
-  return result;
-}
-
-/**
- * 選択ノード以下の画像ノードをすべてエクスポートして base64 データを返す。
- * - 最大 10 ノード
- * - 合計データ量が 5 MB を超えた時点で打ち切り
- */
-async function exportFigmaImages(rootNode: SceneNode): Promise<FigmaImageData[]> {
-  const MAX_IMAGES = 10;
-  const MAX_TOTAL_BYTES = 5 * 1024 * 1024; // 5 MB
-
-  const imageNodes = collectImageNodes(rootNode).slice(0, MAX_IMAGES);
-  const results: FigmaImageData[] = [];
-  const usedNames = new Set<string>();
-  let totalBytes = 0;
-
-  for (const node of imageNodes) {
-    if (totalBytes >= MAX_TOTAL_BYTES) {
-      console.warn('[exportFigmaImages] 合計サイズ上限（5MB）に達したため残りをスキップ');
-      break;
-    }
-
-    try {
-      const bytes = await node.exportAsync({ format: 'PNG' });
-      const b64 = uint8ArrayToBase64(bytes);
-
-      if (totalBytes + b64.length > MAX_TOTAL_BYTES) {
-        console.warn('[exportFigmaImages] スキップ（サイズ超過）:', node.name);
-        continue;
-      }
-
-      let fileName = nodeNameToFileName(node.name);
-      if (usedNames.has(fileName)) {
-        const base = fileName.slice(0, -4); // remove .png
-        fileName = base + '-' + node.id.replace(/[:/]/g, '') + '.png';
-      }
-      usedNames.add(fileName);
-
-      results.push({ nodeId: node.id, nodeName: node.name, fileName, data: b64 });
-      totalBytes += b64.length;
-      console.log(`[exportFigmaImages] エクスポート: ${node.name} → ${fileName} (${bytes.length} bytes)`);
-    } catch (err) {
-      console.warn('[exportFigmaImages] エクスポート失敗:', node.name, err);
-    }
-  }
-
-  console.log(`[exportFigmaImages] 完了: ${results.length}枚, 合計 ${Math.round(totalBytes / 1024)} KB`);
-  return results;
-}
 
 /**
  * 選択ノード全体を 1x スケールで PNG エクスポートする。
@@ -247,30 +136,37 @@ figma.showUI(__html__);
 let selectedNode: SceneNode | null = null;
 
 // ---------------------------------------------------------------------------
-// FigmaToCode で HTML/CSS を生成して返す
-//   nodesToJSON → Figma REST V1 JSON に変換 → htmlMain → HTML + CSS 文字列
+// HTML/CSS を生成して返す（独自 htmlMain）
+//   nodesToJSON → Figma REST V1 JSON に変換 → customHtmlMain → HTML + CSS + images
+//   純粋グラフィック部分木（イラスト／アイコン）は PNG に集約され <img> 化される。
 //   失敗時は空文字列を返してフォールバック。
 // ---------------------------------------------------------------------------
-async function generateHtmlFromNode(node: SceneNode): Promise<{ html: string; css: string }> {
+async function generateHtmlFromNode(
+  node: SceneNode,
+): Promise<{ html: string; css: string; images: FigmaImageData[] }> {
   try {
     // nodesToJSON は Figma の exportAsync(JSON_REST_V1) を呼び出す
     const converted = await nodesToJSON([node], FTC_SETTINGS);
-    // htmlMain は内部的に alt-nodes として処理するため SceneNode[] にキャスト
-    const result = await htmlMain(converted as unknown as SceneNode[], FTC_SETTINGS);
+    // customHtmlMain は内部的に alt-nodes として処理するため SceneNode[] にキャスト
+    const result = await customHtmlMain(converted as unknown as SceneNode[], FTC_SETTINGS, node);
     return {
       html: result.html?.trim() ?? '',
       css: result.css?.trim() ?? '',
+      images: result.images ?? [],
     };
   } catch (err) {
-    console.error('[FigmaToCode] HTML generation failed:', err);
-    return { html: '', css: '' };
+    console.error('[customHtmlMain] HTML generation failed:', err);
+    return { html: '', css: '', images: [] };
   }
 }
 
 // ---------------------------------------------------------------------------
 // ノード情報から実装プランのテキストを生成するヘルパー（async に変更）
 // ---------------------------------------------------------------------------
-async function buildPlan(node: SceneNode, fileKey: string): Promise<string> {
+async function buildPlan(
+  node: SceneNode,
+  fileKey: string,
+): Promise<{ plan: string; images: FigmaImageData[] }> {
   const lines: string[] = [
     `# Implementation Plan`,
     ``,
@@ -290,16 +186,19 @@ async function buildPlan(node: SceneNode, fileKey: string): Promise<string> {
     `- Decompose child elements into sub-components where appropriate.`,
   ];
 
-  // ── FigmaToCode による HTML/CSS 生成 ─────────────────────────────────────
+  // ── 独自 htmlMain による HTML/CSS 生成 ───────────────────────────────────
   //   Claude へ渡すプロンプトに具体的な HTML 構造と CSS スタイルを含めることで
-  //   より正確なコード実装を促す。
-  const { html, css } = await generateHtmlFromNode(node);
+  //   より正確なコード実装を促す。イラスト／アイコンは <img> に集約され、
+  //   その PNG は images として返り、images[] ペイロード経由でサーバへ送られる。
+  const { html, css, images } = await generateHtmlFromNode(node);
   if (html) {
     lines.push(
       ``,
-      `## Generated HTML (FigmaToCode)`,
+      `## Generated HTML`,
       `The following HTML was auto-generated from the Figma node.`,
       `Use it as a structural reference when implementing the component.`,
+      `Illustration/icon vector clusters are collapsed into <img> elements; their`,
+      `src filenames correspond to the exported image assets.`,
       `\`\`\`html`,
       html,
       `\`\`\``,
@@ -308,14 +207,14 @@ async function buildPlan(node: SceneNode, fileKey: string): Promise<string> {
   if (css) {
     lines.push(
       ``,
-      `## Generated CSS (FigmaToCode)`,
+      `## Generated CSS`,
       `\`\`\`css`,
       css,
       `\`\`\``,
     );
   }
 
-  return lines.join('\n');
+  return { plan: lines.join('\n'), images };
 }
 
 // ---------------------------------------------------------------------------
@@ -381,10 +280,11 @@ figma.ui.onmessage = async (raw: unknown) => {
     if (!selectedNode) return;
     const fileKey = figma.fileKey ?? '';
 
-    // プラン生成・画像エクスポート・スクリーンショットを順次実行
+    // プラン生成・スクリーンショットを順次実行
     // （Figma サンドボックスは単一スレッドのため直列処理が安全）
-    const plan = await buildPlan(selectedNode, fileKey);
-    const images = await exportFigmaImages(selectedNode);
+    //   画像（イラスト／アイコン／IMAGE フィル）の集約・エクスポートは
+    //   customHtmlMain が一元的に行い、HTML 内の src と一致する images を返す。
+    const { plan, images } = await buildPlan(selectedNode, fileKey);
     const screenshot = await exportNodeScreenshot(selectedNode);
 
     const reply: PlanGeneratedMessage = {
