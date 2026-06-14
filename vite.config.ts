@@ -6,7 +6,7 @@ import path from 'node:path';
 const __dirname = path.dirname(new URL(import.meta.url).pathname);
 
 export default defineConfig({
-  root: './ui-src',
+  root: './ui',
   plugins: [react(), viteSingleFile()],
   build: {
     target: 'es2017',

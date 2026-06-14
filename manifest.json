@@ -2,7 +2,7 @@
   "name": "figma-plugin-test",
   "id": "1640648948844828176",
   "api": "1.0.0",
-  "main": "code.js",
+  "main": "dist/code.js",
   "capabilities": [
     "inspect"
   ],

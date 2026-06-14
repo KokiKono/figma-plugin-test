@@ -17,9 +17,9 @@ const watch = process.argv.includes('--watch');
 
 /** @type {import('esbuild').BuildOptions} */
 const buildOptions = {
-  entryPoints: ['code.ts'],
+  entryPoints: ['plugin/code.ts'],
   bundle: true,
-  outfile: 'code.js',
+  outfile: 'dist/code.js',
 
   // Figma plugins run in a browser-like sandbox with global `figma` available.
   // "neutral" keeps both browser-style globals and avoids injecting Node shims.
@@ -45,7 +45,7 @@ const buildOptions = {
       'third_party/FigmaToCode/packages/backend/src/html/htmlMain.ts',
     ),
     // FigmaToCode ビルダー群バレル（customHtmlMain.ts が使用）
-    'figmatocode/htmlBuilders': resolve(__dirname, 'vendor/ftcBuilders.ts'),
+    'figmatocode/htmlBuilders': resolve(__dirname, 'plugin/vendor/ftcBuilders.ts'),
   },
 
   // "react" / "react-dom" appear only as string literals in generated code

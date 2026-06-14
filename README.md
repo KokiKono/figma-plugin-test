@@ -40,9 +40,16 @@ Figma の Dev Mode（コードタブ）で選択したノードの実装プラ�
 
 ```
 figma-plugin-test/
-├── code.ts              # Figma プラグイン本体（codegen + UI 連携）
-├── code.js              # ビルド成果物（自動生成）
-├── ui.html              # プラグイン UI（WebSocket クライアント）
+├── plugin/              # Figma プラグインメインスレッド（esbuild → dist/code.js）
+│   ├── code.ts          #   プラグイン本体（codegen + UI 連携）
+│   ├── customHtmlMain.ts  # 独自 htmlMain（イラスト/画像を img に集約）
+│   ├── pureGraphic.ts   #   純粋グラフィック部分木の検出
+│   ├── imageUtils.ts    #   画像ユーティリティ共通
+│   ├── ftc/             #   FigmaToCode 型スタブ（tsc 用 .d.ts）
+│   └── vendor/
+│       └── ftcBuilders.ts  # FigmaToCode ビルダー群バレル（esbuild 専用）
+├── ui/                  # プラグイン UI（React, Vite → ui-dist/index.html）
+├── dist/                # プラグイン本体ビルド成果物（自動生成 / gitignore）
 ├── manifest.json        # Figma プラグイン設定
 ├── tsconfig.json        # プラグイン用 TypeScript 設定
 ├── package.json         # ルート（npm workspaces）

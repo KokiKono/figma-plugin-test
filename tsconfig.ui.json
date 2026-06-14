@@ -14,6 +14,6 @@
       "@shared/*": ["./shared/src/*"]
     }
   },
-  "include": ["ui-src/**/*", "vite.config.ts"],
+  "include": ["ui/**/*", "vite.config.ts"],
   "exclude": ["node_modules", "server", "third_party"]
 }
