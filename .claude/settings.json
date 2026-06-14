@@ -7,7 +7,8 @@
       "WebFetch(domain:mcp.figma.com)",
       "WebFetch(domain:ai.getdx.com)",
       "mcp__Figma__get_screenshot",
-      "Bash(git -C third_party/FigmaToCode status)"
+      "Bash(git -C third_party/FigmaToCode status)",
+      "WebFetch(domain:www.figma.com)"
     ]
   }
 }
