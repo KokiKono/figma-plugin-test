@@ -184,7 +184,10 @@ export class ImplementService {
     screenshotPath: string | null = null,
   ): string {
     const lines = [
-      `You are a frontend engineer implementing a React component from a Figma design.`,
+      `You are a frontend engineer faithfully reproducing a Figma design as a React component.`,
+      `The HTML below is a pixel-accurate, absolutely-positioned snapshot exported from Figma:`,
+      `it is the source of truth for layout, coordinates, sizes, colors, and typography.`,
+      `Reproduce it faithfully rather than redesigning or "improving" it.`,
       ``,
       `Node information:`,
       `- Name: ${req.nodeName}`,
@@ -200,8 +203,12 @@ export class ImplementService {
         ``,
         `## Figma Design Screenshot`,
         `The complete Figma design screenshot is saved at: \`${screenshotPath}\``,
-        `**Read this file as your very first step** to visually understand the layout,`,
-        `spacing, colors, typography, and element hierarchy before writing any code.`,
+        `Use it for two things:`,
+        `1. **Before coding** — read this file first to understand the layout, spacing,`,
+        `   colors, typography, and element hierarchy.`,
+        `2. **After coding** — compare your rendered result against this screenshot and fix`,
+        `   any discrepancies, especially composite elements (badges, price tags, icons)`,
+        `   that may look broken or misassembled.`,
       );
     }
 
@@ -222,9 +229,23 @@ export class ImplementService {
       }
     }
 
+    // ── グラフィック非再構築ルール ──────────────────────────────────────────
     lines.push(
       ``,
-      `Please implement the component now. Follow the existing project conventions.`,
+      `## Graphics: reproduce, do not redraw`,
+      `Every \`<img>\` in the HTML above is an asset already exported faithfully from Figma.`,
+      `- Do NOT recreate graphics by hand (no hand-written markup, CSS shapes, inline SVG,`,
+      `  emoji, or icon-font substitutes). Place the provided \`<img>\` assets at the given`,
+      `  coordinates and sizes.`,
+      `- Treat badges, price tags, icons, and illustrations as single, atomic elements.`,
+      `  Do NOT decompose or reinterpret them into separate shapes and text.`,
+      `- The only URLs you may replace are placeholder URLs (e.g. \`https://placehold.co/...\`).`,
+    );
+
+    lines.push(
+      ``,
+      `Implement the component now. Follow the existing project conventions, but the faithful-`,
+      `reproduction rules above take precedence over any stylistic preference.`,
     );
 
     return lines.join('\n');
