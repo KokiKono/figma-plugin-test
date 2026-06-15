@@ -248,6 +248,14 @@ const htmlText = (node: any, settings: HTMLSettings): string => {
         return `<${tag} style="${style.style}">${style.text}</${tag}>`;
       })
       .join('');
+
+    // textAlignVertical() が display:flex; flex-direction:column を付与すると、複数 span が
+    // それぞれ縦並びの flex item になり、segment 境界ごとに改行され、span 内の <br/> による
+    // 本来の改行が無視される。span を inline フローへ戻すため、単一のラッパ div に包む
+    // （縦中央寄せはラッパ 1 個に対して効く）。
+    if (node.textAlignVertical && node.textAlignVertical !== 'TOP') {
+      content = `<div>${content}</div>`;
+    }
   }
 
   return `\n<div${layoutBuilder.build()}>${content}</div>`;
