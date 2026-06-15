@@ -146,26 +146,58 @@ async function renderFlattenRootImg(
 // ツリー走査（generator 群）
 // ---------------------------------------------------------------------------
 
+/**
+ * 出力 HTML 文字列の「最外要素の style="」へ z-index を差し込む。
+ * 絶対配置の子は builder.position() で必ず style（position/left/top）を持つため style=" は存在する。
+ */
+function injectZIndex(html: string, z: number): string {
+  const at = html.indexOf('style="');
+  if (at === -1) return html; // 念のためのフォールバック（通常到達しない）
+  const insertAt = at + 'style="'.length;
+  return html.slice(0, insertAt) + `z-index: ${z}; ` + html.slice(insertAt);
+}
+
 const htmlWidgetGenerator = async (
   sceneNode: ReadonlyArray<SceneNode>,
   settings: HTMLSettings,
+  sortByPosition = false,
 ): Promise<string> => {
-  const nodes = getVisibleNodes(sceneNode);
+  const visible = getVisibleNodes(sceneNode);
+
+  // paintIndex = 元の z-order（visible 内の index、小さいほど背面）。
+  // ソートしても重なり順を z-index で保持するために記録する。
+  const indexed = visible.map((node, i) => ({ node, paintIndex: i }));
+
+  // layoutMode: NONE の絶対配置コンテナのみ (top, left) 昇順に安定ソートし、
+  // DOM ソース順を reading order に一致させる。autolayout は元の flow 順を維持。
+  const order = sortByPosition
+    ? [...indexed].sort((a, b) => {
+        const ay = (a.node as any).y ?? 0;
+        const by = (b.node as any).y ?? 0;
+        if (ay !== by) return ay - by;
+        return ((a.node as any).x ?? 0) - ((b.node as any).x ?? 0);
+      })
+    : indexed;
+
   const parts: Promise<string>[] = [];
   const seenRoots = new Set<string>();
 
-  for (const node of nodes) {
+  for (const { node, paintIndex } of order) {
     const ref = flattenRootMap.get((node as any).id);
     if (ref) {
       // 同一 flatten-root は最初に出会った位置で 1 回だけ <img> 化する
       if (seenRoots.has(ref.rootId)) continue;
       seenRoots.add(ref.rootId);
-      const members = nodes.filter(
-        (n) => flattenRootMap.get((n as any).id)?.rootId === ref.rootId,
+      const members = indexed.filter(
+        (m) => flattenRootMap.get((m.node as any).id)?.rootId === ref.rootId,
       );
-      parts.push(renderFlattenRootImg(ref, members as any[], settings));
+      // クラスタが元々あった最背面レイヤーに合わせる
+      const z = Math.min(...members.map((m) => m.paintIndex));
+      const html = renderFlattenRootImg(ref, members.map((m) => m.node) as any[], settings);
+      parts.push(sortByPosition ? html.then((h) => injectZIndex(h, z)) : html);
     } else {
-      parts.push(convertNode(node, settings));
+      const html = convertNode(node, settings);
+      parts.push(sortByPosition ? html.then((h) => injectZIndex(h, paintIndex)) : html);
     }
   }
 
@@ -208,10 +240,10 @@ const htmlGroup = async (node: any, settings: HTMLSettings): Promise<string> => 
   const builder = new HtmlDefaultBuilder(node, settings).commonPositionStyles();
   if (builder.styles) {
     const attr = builder.build();
-    const generator = await htmlWidgetGenerator(node.children, settings);
+    const generator = await htmlWidgetGenerator(node.children, settings, true);
     return `\n<div${attr}>${indentString(generator)}\n</div>`;
   }
-  return await htmlWidgetGenerator(node.children, settings);
+  return await htmlWidgetGenerator(node.children, settings, true);
 };
 
 const htmlText = (node: any, settings: HTMLSettings): string => {
@@ -262,7 +294,7 @@ const htmlText = (node: any, settings: HTMLSettings): string => {
 };
 
 const htmlFrame = async (node: any, settings: HTMLSettings): Promise<string> => {
-  const childrenStr = await htmlWidgetGenerator(node.children, settings);
+  const childrenStr = await htmlWidgetGenerator(node.children, settings, node.layoutMode === 'NONE');
   if (node.layoutMode !== 'NONE') {
     const rowColumn = htmlAutoLayoutProps(node, settings);
     return await htmlContainer(node, childrenStr, rowColumn, settings);
@@ -314,7 +346,7 @@ const htmlContainer = async (
 };
 
 const htmlSection = async (node: any, settings: HTMLSettings): Promise<string> => {
-  const childrenStr = await htmlWidgetGenerator(node.children, settings);
+  const childrenStr = await htmlWidgetGenerator(node.children, settings, true);
   const builder = new HtmlDefaultBuilder(node, settings)
     .size()
     .position()
