@@ -3,6 +3,7 @@ import type { Settings, ViewMode } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { usePluginMessages } from './hooks/usePluginMessages';
 import { useWebSocket } from './hooks/useWebSocket';
+import { usePreview } from './hooks/usePreview';
 import { Header } from './components/Header';
 import { SettingsPanel } from './components/SettingsPanel';
 import { CwdInput } from './components/CwdInput';
@@ -42,6 +43,8 @@ export default function App() {
     clearLogs,
   } = useWebSocket();
 
+  const { saving: isPreviewSaving, openPreview } = usePreview();
+
   // ── ローカル状態 ──────────────────────────────────────────────────────
   const [cwdIsInvalid, setCwdIsInvalid] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('claude');
@@ -74,6 +77,7 @@ export default function App() {
   // ── 派生値 ────────────────────────────────────────────────────────────
   const canGenerate = !!selectedNodeInfo && !isRunning && !isGenerating;
   const canImplement = !!currentPlan && !isRunning;
+  const canPreview = !!currentPlan?.html && !isPreviewSaving;
   const planIsEmpty = !currentPlan && !isGenerating;
   const planIsEditable = !!currentPlan && !isGenerating;
 
@@ -120,6 +124,10 @@ export default function App() {
     );
   }, [currentPlan, cwd, branch, planText, settings, connectAndImplement]);
 
+  const handlePreview = useCallback(() => {
+    if (currentPlan?.html) void openPreview(currentPlan);
+  }, [currentPlan, openPreview]);
+
   // ── レンダリング ──────────────────────────────────────────────────────
   return (
     <>
@@ -156,8 +164,10 @@ export default function App() {
       <ActionRow
         canGenerate={canGenerate}
         canImplement={canImplement}
+        canPreview={canPreview}
         onGenerate={handleGenerate}
         onImplement={handleImplement}
+        onPreview={handlePreview}
       />
 
       <OutputSection

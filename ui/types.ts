@@ -33,6 +33,10 @@ export interface PlanState {
   images: import('@figma-plugin-test/shared').FigmaImage[];
   /** 選択ノード全体のスクリーンショット（PNG base64） */
   screenshot?: import('@figma-plugin-test/shared').FigmaImage;
+  /** customHtmlMain が生成した HTML（プレビュー用） */
+  html?: string;
+  /** customHtmlMain が生成した CSS（プレビュー用） */
+  css?: string;
 }
 
 /** WebSocket・実行状態 */

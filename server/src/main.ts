@@ -1,11 +1,17 @@
 import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['log', 'warn', 'error'],
   });
+
+  // /preview は base64 画像を含むため、デフォルト 100kb では足りない。
+  // 画像は customHtmlMain 側で総量を制限済みだが、余裕を持って上限を引き上げる。
+  app.useBodyParser('json', { limit: '50mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '50mb' });
 
   // ネイティブ WebSocket アダプターを使用（socket.io 不要）
   app.useWebSocketAdapter(new WsAdapter(app));

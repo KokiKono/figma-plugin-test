@@ -89,6 +89,8 @@ export function usePluginMessages(): UsePluginMessagesReturn {
           fileKey:    m.fileKey || currentFileKey,
           images:     m.images || [],
           screenshot: m.screenshot,
+          html:       m.html,
+          css:        m.css,
         });
 
         // ブランチ候補を自動セット（ユーザーが既に入力している場合は上書きしない）

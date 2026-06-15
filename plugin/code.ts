@@ -44,6 +44,10 @@ type PlanGeneratedMessage = {
   images?: FigmaImageData[];
   /** 選択ノード全体のスクリーンショット（PNG base64） */
   screenshot?: FigmaImageData;
+  /** customHtmlMain が生成した HTML（プレビュー用） */
+  html?: string;
+  /** customHtmlMain が生成した CSS（プレビュー用） */
+  css?: string;
 };
 
 /** code.ts → UI */
@@ -166,7 +170,7 @@ async function generateHtmlFromNode(
 async function buildPlan(
   node: SceneNode,
   fileKey: string,
-): Promise<{ plan: string; images: FigmaImageData[] }> {
+): Promise<{ plan: string; images: FigmaImageData[]; html: string; css: string }> {
   const lines: string[] = [
     `# Implementation Plan`,
     ``,
@@ -214,7 +218,7 @@ async function buildPlan(
     );
   }
 
-  return { plan: lines.join('\n'), images };
+  return { plan: lines.join('\n'), images, html, css };
 }
 
 // ---------------------------------------------------------------------------
@@ -284,7 +288,7 @@ figma.ui.onmessage = async (raw: unknown) => {
     // （Figma サンドボックスは単一スレッドのため直列処理が安全）
     //   画像（イラスト／アイコン／IMAGE フィル）の集約・エクスポートは
     //   customHtmlMain が一元的に行い、HTML 内の src と一致する images を返す。
-    const { plan, images } = await buildPlan(selectedNode, fileKey);
+    const { plan, images, html, css } = await buildPlan(selectedNode, fileKey);
     const screenshot = await exportNodeScreenshot(selectedNode);
 
     const reply: PlanGeneratedMessage = {
@@ -297,6 +301,8 @@ figma.ui.onmessage = async (raw: unknown) => {
       suggestedBranch: suggestBranch(selectedNode.name),
       images,
       screenshot:      screenshot ?? undefined,
+      html,
+      css,
     };
     figma.ui.postMessage(reply);
   } else if (msg.type === 'SAVE_CWD') {

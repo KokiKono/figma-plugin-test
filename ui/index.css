@@ -367,6 +367,11 @@ body {
   color: var(--accent);
   border: 1px solid var(--accent);
 }
+.btn-preview {
+  background: var(--surface);
+  color: var(--green);
+  border: 1px solid var(--green);
+}
 .btn-implement {
   background: var(--accent);
   color: #1e1e2e;

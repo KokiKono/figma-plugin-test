@@ -143,6 +143,41 @@ export interface PlanGeneratedMessage {
   images?: FigmaImage[];
   /** 選択ノード全体のスクリーンショット（PNG base64） */
   screenshot?: FigmaImage;
+  /** customHtmlMain が生成した HTML（プレビュー用、code フェンス除去済み） */
+  html?: string;
+  /** customHtmlMain が生成した CSS（プレビュー用） */
+  css?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Plugin UI → Server (HTTP)
+// ---------------------------------------------------------------------------
+
+/**
+ * 「HTML化の確認」ボタンで送る、customHtmlMain 結果のプレビュー保存リクエスト。
+ * サーバーが自己完結 HTML を /tmp に保存し、デフォルトブラウザで開く。
+ */
+export interface PreviewRequest {
+  /** 対象 Figma ノードの ID（保存ファイル名に使用） */
+  nodeId: string;
+  /** 対象 Figma ノードの名前（<title> に使用） */
+  nodeName: string;
+  /** customHtmlMain が生成した HTML */
+  html: string;
+  /** customHtmlMain が生成した CSS */
+  css: string;
+  /** HTML 内の <img src> と対応する画像データ（data URI 化して埋め込む） */
+  images?: FigmaImage[];
+}
+
+/** プレビュー保存リクエストのレスポンス */
+export interface PreviewResponse {
+  /** 保存に成功したか */
+  ok: boolean;
+  /** 保存した HTML ファイルの絶対パス */
+  path?: string;
+  /** 失敗時のメッセージ */
+  error?: string;
 }
 
 // ---------------------------------------------------------------------------
