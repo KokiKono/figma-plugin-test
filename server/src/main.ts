@@ -10,6 +10,9 @@ async function bootstrap() {
   // ネイティブ WebSocket アダプターを使用（socket.io 不要）
   app.useWebSocketAdapter(new WsAdapter(app));
 
+  // Plugin UI は file://（origin = null）から fetch するため CORS を許可
+  app.enableCors();
+
   // HTTP サーバー（ヘルスチェック用）
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
