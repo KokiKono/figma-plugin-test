@@ -20,8 +20,8 @@
     "server:build": "cd server && bun run build",
     "server:start": "cd server && bun run start:prod"
   },
-  "author": "",
-  "license": "",
+  "author": "KokiKono",
+  "license": "GPL-3.0-or-later",
   "dependencies": {
     "html-entities": "^2.6.0",
     "js-base64": "^3.7.8",

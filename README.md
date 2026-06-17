@@ -209,3 +209,9 @@ CLAUDE_PATH=/usr/local/bin/claude npm run server:dev
 { type: 'done',    exitCode: number }      // 実行完了
 { type: 'error',   message: string }       // エラー
 ```
+
+## ライセンス
+
+本プロジェクトは [GNU General Public License v3.0 or later](LICENSE)（GPL-3.0-or-later）で配布されます。
+
+`third_party/FigmaToCode`（GPL-3.0）をフォーク・vendor してプラグイン本体（`dist/code.js`）にバンドルしているため、その派生物である本プロジェクト全体が GPLv3 のコピーレフト条件に従います。
